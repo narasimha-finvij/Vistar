@@ -1,0 +1,170 @@
+# ============================================================
+# Prompt Expander -- Constraints Configuration
+# Generated: 2026-06-26
+#
+# Constraints are rules that must be preserved during changes.
+# Claude Code checks these before and after modifications.
+#
+# TYPES:
+#   architectural -- System design decisions (shared state, middleware, patterns)
+#   business      -- Business logic rules (validation, calculations, workflows)
+#   client        -- Client-specific requirements (UI behavior, data handling)
+#   convention    -- Code conventions (naming, error handling, patterns)
+#
+# SEVERITY:
+#   breaking -- Violating this WILL cause bugs or system failure
+#   warning  -- Violating this MAY cause issues, requires justification
+#   info     -- Best practice, can be overridden with reason
+# ============================================================
+
+constraints:
+
+  # -- Architectural Constraints --
+
+  - id: "cycle-scoped-queries"
+    type: "architectural"
+    rule: "EXAMPLE -- All data-fetching pages (ECL, scenarios, data management, governance, comparison, disclosure) must scope their queries by activeCycleId from the Zustand store. Never fetch data without a cycle context -- results would be ambiguous or incorrect."
+    affects:
+      - "scenarios-page"
+      - "ecl-page"
+      - "data-management-page"
+      - "governance-page"
+      - "zustand-store"
+    severity: "breaking"
+    source: "Architecture decision -- cycle-scoped multi-tenant design"
+    added: "2026-06-26"
+
+  - id: "middleware-chain-integrity"
+    type: "architectural"
+    rule: "EXAMPLE -- All API routes must pass through the full middleware chain: SecurityHeaders -> StructuredLogging -> RateLimit -> RequestID -> CORS -> Auth. Never create routes that bypass authentication or rate limiting. The only exceptions are /health and /api/v1/status."
+    affects:
+      - "auth-middleware"
+      - "scenarios-backend-module"
+      - "ecl-engine-backend-module"
+      - "data-integration-backend-module"
+      - "governance-backend-module"
+    severity: "breaking"
+    source: "Security review -- middleware stack in app/main.py"
+    added: "2026-06-26"
+
+  - id: "zustand-store-single-source"
+    type: "architectural"
+    rule: "EXAMPLE -- The Zustand store (AuthSlice, UISlice, CycleSlice) is the single source of truth for activeCycleId, stage, user, and token. Do not duplicate this state in React Context, component state, or URL parameters. Components must read from the store, not maintain their own copy."
+    affects:
+      - "zustand-store"
+      - "auth-context"
+      - "sidebar-component"
+      - "dashboard-layout"
+    severity: "breaking"
+    source: "Architecture decision -- state management"
+    added: "2026-06-26"
+
+  # -- Business Constraints --
+
+  - id: "ecl-server-side-computation"
+    type: "business"
+    rule: "EXAMPLE -- All ECL calculations (PD, LGD, EAD, staging, aggregation) must be performed server-side in the ecl-engine-service. The frontend receives pre-calculated results only. Never compute ECL metrics in the browser -- results would be inconsistent and unauditable."
+    affects:
+      - "ecl-engine-service"
+      - "ecl-page"
+      - "ecl-engine-backend-module"
+    severity: "breaking"
+    source: "Regulatory requirement -- auditability of ECL computation"
+    added: "2026-06-26"
+
+  - id: "dual-validation"
+    type: "business"
+    rule: "EXAMPLE -- Input validation must happen on BOTH frontend (Zod schemas for UX) and backend (Pydantic schemas for security). Frontend validation alone is never sufficient. Backend Pydantic schemas are the authoritative validation layer."
+    affects:
+      - "scenarios-page"
+      - "data-management-page"
+      - "scenarios-backend-module"
+      - "data-integration-backend-module"
+    severity: "breaking"
+    source: "Security review -- defense in depth"
+    added: "2026-06-26"
+
+  - id: "cycle-stage-gating"
+    type: "business"
+    rule: "EXAMPLE -- Actions must be gated by the current cycle stage. Data upload is only allowed in DATA_PREPARATION. Scenario creation is only allowed in SCENARIO_SETUP. ECL computation is only allowed in ECL_COMPUTATION. Sign-off is only allowed in REVIEW and APPROVAL. Never allow out-of-stage actions."
+    affects:
+      - "governance-service"
+      - "governance-page"
+      - "ecl-engine-backend-module"
+      - "data-integration-backend-module"
+      - "scenarios-backend-module"
+    severity: "breaking"
+    source: "Business rule -- cycle governance workflow"
+    added: "2026-06-26"
+
+  # -- Client Constraints --
+
+  - id: "audit-trail-immutability"
+    type: "client"
+    rule: "EXAMPLE -- Every data modification, sign-off, and configuration change must be recorded in the audit trail (AuditLog model). Audit records are append-only and must never be deleted or modified. The audit trail must capture: who, what, when, before-state, after-state."
+    affects:
+      - "auth-middleware"
+      - "governance-service"
+      - "ecl-engine-service"
+      - "data-integration-backend-module"
+    severity: "breaking"
+    source: "Client requirement -- regulatory compliance (Ind AS 109)"
+    added: "2026-06-26"
+
+  - id: "multi-tenant-isolation"
+    type: "client"
+    rule: "EXAMPLE -- All data queries must be scoped by tenant_id. A user in Tenant A must never see data from Tenant B. This applies to facilities, scenarios, ECL results, cycles, and all derived data. Verify tenant isolation whenever adding new data-fetching endpoints."
+    affects:
+      - "facility-model"
+      - "scenario-model"
+      - "ecl-result-model"
+      - "cycle-model"
+      - "auth-middleware"
+    severity: "breaking"
+    source: "Client requirement -- multi-tenant SaaS deployment"
+    added: "2026-06-26"
+
+  # -- Convention Constraints --
+
+  - id: "error-response-shape"
+    type: "convention"
+    rule: "EXAMPLE -- All API error responses must use the standard error shape: { detail: { code: string, message: string, errors?: object[] } }. Do not return raw exception strings, stack traces, or framework-default error formats to the frontend. Use the centralized exception handlers in app/core/exceptions.py."
+    affects:
+      - "auth-middleware"
+      - "scenarios-backend-module"
+      - "ecl-engine-backend-module"
+      - "data-integration-backend-module"
+      - "governance-backend-module"
+    severity: "breaking"
+    source: "Code convention -- app/core/exceptions.py"
+    added: "2026-06-26"
+
+  - id: "naming-conventions"
+    type: "convention"
+    rule: "EXAMPLE -- API endpoints use kebab-case paths (/api/v1/ecl-engine). Database tables and columns use snake_case (ecl_results). TypeScript types and React components use PascalCase (ECLResult, ScenarioPage). Python classes use PascalCase (ECLResult). Python functions and variables use snake_case (calculate_ecl). TypeScript variables use camelCase (eclResult)."
+    affects: []
+    severity: "info"
+    source: "Code convention -- project-wide"
+    added: "2026-06-26"
+
+  - id: "module-pattern"
+    type: "convention"
+    rule: "EXAMPLE -- Each backend feature module must follow the router/schemas/service pattern: router.py (FastAPI endpoints), schemas.py (Pydantic request/response models), service.py (business logic). Do not put business logic in routers or database queries in services. Routers validate and delegate, services compute and orchestrate, repositories query."
+    affects:
+      - "scenarios-backend-module"
+      - "ecl-engine-backend-module"
+      - "data-integration-backend-module"
+      - "governance-backend-module"
+    severity: "warning"
+    source: "Code convention -- backend module structure"
+    added: "2026-06-26"
+
+  - id: "request-tracing"
+    type: "convention"
+    rule: "EXAMPLE -- Every API request must carry an X-Request-ID header for distributed tracing. The frontend Axios client generates this automatically. Backend middleware propagates it to logs and downstream services. Never strip or ignore X-Request-ID in custom middleware or error handlers."
+    affects:
+      - "api-client"
+      - "auth-middleware"
+    severity: "warning"
+    source: "Code convention -- observability"
+    added: "2026-06-26"

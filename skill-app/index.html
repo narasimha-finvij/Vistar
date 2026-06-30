@@ -1,0 +1,1077 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Prompt Expander</title>
+<script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
+<script src="https://unpkg.com/@babel/standalone@7.24.0/babel.min.js"></script>
+<script src="https://d3js.org/d3.v7.min.js"></script>
+<script>
+  // Polyfill for crypto.randomUUID (not available in file:// context)
+  if (typeof crypto !== 'undefined' && !crypto.randomUUID) {
+    crypto.randomUUID = function() {
+      return '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, function(c) {
+        return (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16);
+      });
+    };
+  }
+  // Global error handler to show errors visually
+  window.onerror = function(msg, url, line, col, err) {
+    var root = document.getElementById('root');
+    if (root) root.innerHTML = '<div style="color:#ef4444;padding:40px;font-family:monospace;"><h2>JavaScript Error</h2><pre>' + msg + '\nLine: ' + line + '\nCol: ' + col + (err ? '\n' + err.stack : '') + '</pre></div>';
+    return false;
+  };
+</script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #0f172a; --bg-card: #1e293b; --bg-input: #0f172a;
+    --border: #334155; --border-focus: #3b82f6;
+    --text: #e2e8f0; --text-muted: #94a3b8; --text-dim: #64748b;
+    --blue: #3b82f6; --green: #22c55e; --orange: #f59e0b;
+    --purple: #a855f7; --red: #ef4444; --gray: #6b7280;
+    --cyan: #06b6d4;
+  }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+  button { cursor: pointer; font-family: inherit; }
+  input, textarea, select { font-family: inherit; }
+
+  .header { display: flex; align-items: center; justify-content: space-between; padding: 12px 24px; background: var(--bg-card); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 50; }
+  .header-title { font-size: 18px; font-weight: 700; color: var(--blue); }
+  .header-right { display: flex; align-items: center; gap: 16px; }
+
+  .mode-toggle { display: flex; background: var(--bg-input); border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+  .mode-btn { padding: 6px 16px; font-size: 13px; border: none; background: transparent; color: var(--text-muted); transition: all 0.15s; }
+  .mode-btn.active { background: var(--blue); color: white; }
+
+  .project-select { padding: 6px 12px; background: var(--bg-input); border: 1px solid var(--border); border-radius: 6px; color: var(--text); font-size: 13px; min-width: 180px; }
+  .project-select:focus { border-color: var(--border-focus); outline: none; }
+
+  .main { max-width: 1200px; margin: 0 auto; padding: 24px; }
+
+  .card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 8px; padding: 20px; margin-bottom: 16px; }
+  .card-header { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); margin-bottom: 12px; }
+
+  .textarea { width: 100%; min-height: 80px; padding: 12px; background: var(--bg-input); border: 1px solid var(--border); border-radius: 6px; color: var(--text); font-size: 14px; resize: vertical; line-height: 1.5; }
+  .textarea:focus { border-color: var(--border-focus); outline: none; }
+  .textarea.small { min-height: 200px; font-family: 'Consolas', 'Monaco', monospace; font-size: 12px; }
+
+  .btn { padding: 8px 20px; border-radius: 6px; border: none; font-size: 13px; font-weight: 600; transition: all 0.15s; }
+  .btn-primary { background: var(--blue); color: white; }
+  .btn-primary:hover { opacity: 0.9; }
+  .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btn-secondary { background: transparent; color: var(--text-muted); border: 1px solid var(--border); }
+  .btn-secondary:hover { border-color: var(--text-muted); }
+  .btn-danger { background: var(--red); color: white; }
+  .btn-sm { padding: 4px 12px; font-size: 12px; }
+  .btn-row { display: flex; gap: 8px; margin-top: 12px; }
+
+  .tabs { display: flex; gap: 0; margin-bottom: 16px; border-bottom: 1px solid var(--border); }
+  .tab { padding: 8px 20px; font-size: 13px; border: none; background: transparent; color: var(--text-muted); border-bottom: 2px solid transparent; cursor: pointer; }
+  .tab.active { color: var(--blue); border-bottom-color: var(--blue); }
+
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 600; text-transform: uppercase; }
+  .badge-blue { background: rgba(59,130,246,0.15); color: var(--blue); }
+  .badge-green { background: rgba(34,197,94,0.15); color: var(--green); }
+  .badge-orange { background: rgba(245,158,11,0.15); color: var(--orange); }
+  .badge-red { background: rgba(239,68,68,0.15); color: var(--red); }
+  .badge-purple { background: rgba(168,85,247,0.15); color: var(--purple); }
+  .badge-gray { background: rgba(107,114,128,0.15); color: var(--gray); }
+
+  .validation-msg { padding: 12px 16px; border-radius: 6px; font-size: 13px; margin-top: 12px; }
+  .validation-ok { background: rgba(34,197,94,0.1); border: 1px solid rgba(34,197,94,0.3); color: var(--green); }
+  .validation-err { background: rgba(239,68,68,0.1); border: 1px solid rgba(239,68,68,0.3); color: var(--red); }
+  .validation-warn { background: rgba(245,158,11,0.1); border: 1px solid rgba(245,158,11,0.3); color: var(--orange); }
+
+  .prompt-input-area { position: relative; }
+  .prompt-input { width: 100%; min-height: 60px; padding: 12px; padding-right: 100px; background: var(--bg-input); border: 1px solid var(--border); border-radius: 6px; color: var(--text); font-size: 14px; resize: vertical; }
+  .prompt-input:focus { border-color: var(--border-focus); outline: none; }
+
+  .impact-bar { display: flex; gap: 24px; align-items: center; padding: 12px 16px; background: var(--bg-input); border-radius: 6px; flex-wrap: wrap; }
+  .impact-item { font-size: 13px; color: var(--text-muted); }
+  .impact-item strong { color: var(--text); }
+
+  .columns { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
+  @media (max-width: 800px) { .columns { grid-template-columns: 1fr; } }
+
+  .module-card { padding: 10px; background: var(--bg-input); border-radius: 6px; margin-bottom: 8px; border-left: 3px solid var(--border); }
+  .module-card.primary { border-left-color: var(--red); }
+  .module-card.connected { border-left-color: var(--orange); }
+  .module-card.constraint { border-left-color: var(--purple); }
+  .module-card-name { font-size: 13px; font-weight: 600; }
+  .module-card-detail { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+
+  .checklist-item { display: flex; align-items: flex-start; gap: 8px; padding: 6px 0; font-size: 13px; }
+  .checklist-item input { margin-top: 3px; }
+
+  .expanded-prompt { position: relative; }
+  .expanded-prompt pre { background: var(--bg-input); border: 1px solid var(--border); border-radius: 6px; padding: 16px; font-size: 13px; line-height: 1.6; white-space: pre-wrap; word-wrap: break-word; color: var(--text); max-height: 400px; overflow-y: auto; }
+  .copy-btn { position: absolute; top: 8px; right: 8px; padding: 4px 12px; background: var(--bg-card); border: 1px solid var(--border); border-radius: 4px; color: var(--text-muted); font-size: 12px; cursor: pointer; }
+  .copy-btn:hover { border-color: var(--blue); color: var(--blue); }
+  .copy-btn.copied { border-color: var(--green); color: var(--green); }
+
+  .spinner { display: inline-block; width: 20px; height: 20px; border: 2px solid var(--border); border-top-color: var(--blue); border-radius: 50%; animation: spin 0.6s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .risk-indicator { display: flex; gap: 4px; align-items: center; }
+  .risk-dot { width: 8px; height: 8px; border-radius: 50%; }
+  .risk-dot.filled { opacity: 1; }
+  .risk-dot.empty { opacity: 0.2; }
+
+  .footer { display: flex; align-items: center; justify-content: space-between; padding: 10px 24px; background: var(--bg-card); border-top: 1px solid var(--border); font-size: 12px; color: var(--text-dim); position: fixed; bottom: 0; left: 0; right: 0; }
+
+  .graph-container { width: 100%; height: 400px; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; background: var(--bg-input); }
+  .graph-container svg { width: 100%; height: 100%; }
+
+  .section-toggle { display: flex; align-items: center; justify-content: space-between; cursor: pointer; user-select: none; }
+  .section-toggle:hover .card-header { color: var(--text); }
+  .chevron { transition: transform 0.2s; font-size: 14px; color: var(--text-muted); }
+  .chevron.open { transform: rotate(180deg); }
+
+  .tag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; background: rgba(59,130,246,0.1); border: 1px solid rgba(59,130,246,0.2); border-radius: 4px; font-size: 11px; color: var(--blue); margin: 2px; }
+  .tag-remove { cursor: pointer; opacity: 0.6; }
+  .tag-remove:hover { opacity: 1; }
+
+  .empty-state { text-align: center; padding: 40px; color: var(--text-dim); }
+  .empty-state-icon { font-size: 48px; margin-bottom: 12px; }
+  .empty-state-text { font-size: 14px; }
+
+  .api-key-input { display: flex; gap: 8px; align-items: center; margin-bottom: 16px; }
+  .api-key-input input { flex: 1; padding: 8px 12px; background: var(--bg-input); border: 1px solid var(--border); border-radius: 6px; color: var(--text); font-size: 13px; }
+  .api-key-input input:focus { border-color: var(--border-focus); outline: none; }
+
+  .node-tooltip { position: absolute; background: var(--bg-card); border: 1px solid var(--border); border-radius: 6px; padding: 8px 12px; font-size: 12px; pointer-events: none; z-index: 100; max-width: 250px; box-shadow: 0 4px 12px rgba(0,0,0,0.3); }
+</style>
+</head>
+<body>
+<div id="root"><div style="color:#94a3b8;padding:40px;text-align:center;">Loading Prompt Expander... (if this stays, check browser console for errors)</div></div>
+<script type="text/babel" data-presets="react">
+const { useState, useReducer, useCallback, useEffect, useRef, useMemo } = React;
+
+// ── YAML Parser ──
+function parseYAML(text) {
+  if (!text || !text.trim()) throw new Error('Empty input');
+  const lines = text.split('\n');
+  const root = {};
+  const stack = [{ obj: root, indent: -1, key: null, isList: false }];
+
+  for (let i = 0; i < lines.length; i++) {
+    const raw = lines[i];
+    const stripped = raw.replace(/\r$/, '');
+    if (/^\s*$/.test(stripped) || /^\s*#/.test(stripped)) continue;
+
+    const match = stripped.match(/^(\s*)(.*)/);
+    const indent = match[1].length;
+    let content = match[2];
+
+    while (stack.length > 1 && indent <= stack[stack.length - 1].indent) stack.pop();
+    const parent = stack[stack.length - 1];
+
+    if (content.startsWith('- ')) {
+      content = content.slice(2).trim();
+      let container = parent.obj;
+      if (parent.key && !Array.isArray(parent.obj)) {
+        if (!Array.isArray(container[parent.key])) container[parent.key] = [];
+        container = container[parent.key];
+      }
+      if (content.includes(':')) {
+        const colonIdx = content.indexOf(':');
+        const k = content.slice(0, colonIdx).trim().replace(/^["']|["']$/g, '');
+        const v = content.slice(colonIdx + 1).trim();
+        const item = {};
+        item[k] = parseValue(v);
+        if (Array.isArray(container)) {
+          container.push(item);
+          stack.push({ obj: item, indent, key: null, isList: false });
+        }
+      } else {
+        const val = parseValue(content);
+        if (Array.isArray(container)) container.push(val);
+      }
+    } else if (content.includes(':')) {
+      const colonIdx = content.indexOf(':');
+      const key = content.slice(0, colonIdx).trim().replace(/^["']|["']$/g, '');
+      const valStr = content.slice(colonIdx + 1).trim();
+
+      let target = parent.obj;
+      if (Array.isArray(target)) {
+        target = target[target.length - 1];
+        if (!target || typeof target !== 'object') {
+          target = {};
+          parent.obj[parent.obj.length - 1] = target;
+        }
+      }
+
+      if (valStr === '' || valStr === '|' || valStr === '>') {
+        target[key] = valStr === '' ? {} : '';
+        stack.push({ obj: target, indent, key, isList: false });
+      } else {
+        target[key] = parseValue(valStr);
+        stack.push({ obj: target, indent, key, isList: false });
+      }
+    }
+  }
+  return root;
+}
+
+function parseValue(s) {
+  if (!s || s === '~' || s === 'null') return null;
+  if (s === 'true') return true;
+  if (s === 'false') return false;
+  if (s.startsWith('[') && s.endsWith(']')) {
+    const inner = s.slice(1, -1).trim();
+    if (!inner) return [];
+    return inner.split(',').map(x => parseValue(x.trim()));
+  }
+  if (s.startsWith('"') && s.endsWith('"')) return s.slice(1, -1);
+  if (s.startsWith("'") && s.endsWith("'")) return s.slice(1, -1);
+  if (/^-?\d+(\.\d+)?$/.test(s)) return Number(s);
+  return s;
+}
+
+// ── Config Validator ──
+function validateConfig(config, constraints) {
+  const errors = [];
+  const warnings = [];
+
+  if (!config) { errors.push('No project config provided'); return { valid: false, errors, warnings }; }
+  if (!config.project) errors.push('Missing "project" metadata section');
+  if (!config.modules || !Array.isArray(config.modules)) { errors.push('Missing or invalid "modules" array'); return { valid: false, errors, warnings }; }
+
+  const moduleIds = new Set(config.modules.map(m => m.id));
+  const required = ['id', 'type', 'name', 'path', 'description'];
+
+  config.modules.forEach((m, i) => {
+    required.forEach(f => { if (!m[f]) errors.push(`Module #${i+1}: missing required field "${f}"`); });
+    if (m.id && moduleIds.size < config.modules.length) {
+      const dupes = config.modules.filter(x => x.id === m.id);
+      if (dupes.length > 1) warnings.push(`Duplicate module ID: "${m.id}"`);
+    }
+    (m.depends_on || []).forEach(dep => {
+      if (!moduleIds.has(dep)) warnings.push(`Module "${m.id}": depends_on references unknown module "${dep}"`);
+    });
+    (m.depended_by || []).forEach(dep => {
+      if (!moduleIds.has(dep)) warnings.push(`Module "${m.id}": depended_by references unknown module "${dep}"`);
+    });
+  });
+
+  if (config.dependencies) {
+    config.dependencies.forEach((d, i) => {
+      if (d.from && !moduleIds.has(d.from)) warnings.push(`Dependency #${i+1}: "from" references unknown module "${d.from}"`);
+      if (d.to && !moduleIds.has(d.to)) warnings.push(`Dependency #${i+1}: "to" references unknown module "${d.to}"`);
+    });
+  }
+
+  if (constraints && constraints.constraints) {
+    constraints.constraints.forEach((c, i) => {
+      if (!c.id) errors.push(`Constraint #${i+1}: missing "id"`);
+      (c.affects || []).forEach(mid => {
+        if (!moduleIds.has(mid)) warnings.push(`Constraint "${c.id}": affects unknown module "${mid}"`);
+      });
+    });
+  }
+
+  return { valid: errors.length === 0, errors, warnings: [...new Set(warnings)] };
+}
+
+// ── Action Types ──
+const A = {
+  SET_MODE: 'SET_MODE', LOAD_PROJECT: 'LOAD_PROJECT', SET_ACTIVE_PROJECT: 'SET_ACTIVE_PROJECT',
+  REMOVE_PROJECT: 'REMOVE_PROJECT', SET_PROMPT: 'SET_PROMPT', SET_EXPANSION: 'SET_EXPANSION',
+  SET_EXPANSION_LOADING: 'SET_EXPANSION_LOADING', SET_EXPANSION_ERROR: 'SET_EXPANSION_ERROR',
+  CLEAR_EXPANSION: 'CLEAR_EXPANSION', SET_SELECTED_MODULE: 'SET_SELECTED_MODULE',
+  SET_GRAPH_FILTER: 'SET_GRAPH_FILTER', SET_API_KEY: 'SET_API_KEY',
+  UPDATE_MODULE: 'UPDATE_MODULE', ADD_MODULE: 'ADD_MODULE', REMOVE_MODULE: 'REMOVE_MODULE',
+  UPDATE_CONSTRAINT: 'UPDATE_CONSTRAINT', ADD_CONSTRAINT: 'ADD_CONSTRAINT', REMOVE_CONSTRAINT: 'REMOVE_CONSTRAINT',
+  ADD_DEPENDENCY: 'ADD_DEPENDENCY', REMOVE_DEPENDENCY: 'REMOVE_DEPENDENCY',
+};
+
+const initialState = {
+  mode: 'team',
+  projects: [],
+  activeProjectId: null,
+  apiKey: '',
+  prompt: { input: '', expansion: null, loading: false, error: null },
+  ui: { selectedModuleId: null, graphFilter: 'all', configTab: 'modules', expandedSections: {} },
+};
+
+function reducer(state, action) {
+  switch (action.type) {
+    case A.SET_MODE: return { ...state, mode: action.payload };
+    case A.SET_API_KEY: return { ...state, apiKey: action.payload };
+    case A.LOAD_PROJECT: {
+      const exists = state.projects.find(p => p.name === action.payload.name);
+      if (exists) {
+        return { ...state, projects: state.projects.map(p => p.name === action.payload.name ? action.payload : p), activeProjectId: action.payload.id };
+      }
+      return { ...state, projects: [...state.projects, action.payload], activeProjectId: action.payload.id };
+    }
+    case A.SET_ACTIVE_PROJECT: return { ...state, activeProjectId: action.payload };
+    case A.REMOVE_PROJECT: {
+      const remaining = state.projects.filter(p => p.id !== action.payload);
+      return { ...state, projects: remaining, activeProjectId: remaining.length ? remaining[0].id : null };
+    }
+    case A.SET_PROMPT: return { ...state, prompt: { ...state.prompt, input: action.payload } };
+    case A.SET_EXPANSION: return { ...state, prompt: { ...state.prompt, expansion: action.payload, loading: false, error: null } };
+    case A.SET_EXPANSION_LOADING: return { ...state, prompt: { ...state.prompt, loading: action.payload, error: null } };
+    case A.SET_EXPANSION_ERROR: return { ...state, prompt: { ...state.prompt, error: action.payload, loading: false } };
+    case A.CLEAR_EXPANSION: return { ...state, prompt: { input: '', expansion: null, loading: false, error: null } };
+    case A.SET_SELECTED_MODULE: return { ...state, ui: { ...state.ui, selectedModuleId: action.payload } };
+    case A.SET_GRAPH_FILTER: return { ...state, ui: { ...state.ui, graphFilter: action.payload } };
+    case A.UPDATE_MODULE: {
+      const proj = state.projects.find(p => p.id === state.activeProjectId);
+      if (!proj) return state;
+      const updatedModules = proj.config.modules.map(m => m.id === action.payload.id ? { ...m, ...action.payload.changes } : m);
+      const updatedProj = { ...proj, config: { ...proj.config, modules: updatedModules } };
+      return { ...state, projects: state.projects.map(p => p.id === proj.id ? updatedProj : p) };
+    }
+    case A.ADD_MODULE: {
+      const proj = state.projects.find(p => p.id === state.activeProjectId);
+      if (!proj) return state;
+      const updatedProj = { ...proj, config: { ...proj.config, modules: [...proj.config.modules, action.payload] } };
+      return { ...state, projects: state.projects.map(p => p.id === proj.id ? updatedProj : p) };
+    }
+    case A.REMOVE_MODULE: {
+      const proj = state.projects.find(p => p.id === state.activeProjectId);
+      if (!proj) return state;
+      const updatedModules = proj.config.modules.filter(m => m.id !== action.payload);
+      const updatedDeps = (proj.config.dependencies || []).filter(d => d.from !== action.payload && d.to !== action.payload);
+      const updatedProj = { ...proj, config: { ...proj.config, modules: updatedModules, dependencies: updatedDeps } };
+      return { ...state, projects: state.projects.map(p => p.id === proj.id ? updatedProj : p) };
+    }
+    case A.ADD_DEPENDENCY: {
+      const proj = state.projects.find(p => p.id === state.activeProjectId);
+      if (!proj) return state;
+      const deps = [...(proj.config.dependencies || []), action.payload];
+      const updatedProj = { ...proj, config: { ...proj.config, dependencies: deps } };
+      return { ...state, projects: state.projects.map(p => p.id === proj.id ? updatedProj : p) };
+    }
+    case A.REMOVE_DEPENDENCY: {
+      const proj = state.projects.find(p => p.id === state.activeProjectId);
+      if (!proj) return state;
+      const deps = (proj.config.dependencies || []).filter((_, i) => i !== action.payload);
+      const updatedProj = { ...proj, config: { ...proj.config, dependencies: deps } };
+      return { ...state, projects: state.projects.map(p => p.id === proj.id ? updatedProj : p) };
+    }
+    case A.ADD_CONSTRAINT: {
+      const proj = state.projects.find(p => p.id === state.activeProjectId);
+      if (!proj) return state;
+      const cs = [...(proj.constraints?.constraints || []), action.payload];
+      const updatedProj = { ...proj, constraints: { constraints: cs } };
+      return { ...state, projects: state.projects.map(p => p.id === proj.id ? updatedProj : p) };
+    }
+    case A.REMOVE_CONSTRAINT: {
+      const proj = state.projects.find(p => p.id === state.activeProjectId);
+      if (!proj) return state;
+      const cs = (proj.constraints?.constraints || []).filter(c => c.id !== action.payload);
+      const updatedProj = { ...proj, constraints: { constraints: cs } };
+      return { ...state, projects: state.projects.map(p => p.id === proj.id ? updatedProj : p) };
+    }
+    default: return state;
+  }
+}
+
+// ── Expansion Engine ──
+async function expandPrompt(shortPrompt, projectConfig, constraints, apiKey) {
+  const systemPrompt = `You are a Prompt Expander for a software project. Your job is to take a short, ambiguous developer prompt and expand it into a fully scoped change request by analyzing the project's module registry and dependency graph.
+
+PROJECT CONFIGURATION:
+${JSON.stringify(projectConfig, null, 2)}
+
+CONSTRAINTS:
+${JSON.stringify(constraints, null, 2)}
+
+TASK:
+The developer will give you a short prompt. You must:
+1. IDENTIFY THE INTENT: type is one of: ui-enhancement, api-modification, data-model-change, bug-fix, refactor, new-feature, configuration
+2. FIND PRIMARY MODULES: Map to module IDs from the config.
+3. WALK THE DEPENDENCY GRAPH: Follow depends_on/depended_by links. Determine if connected modules need update, verify, or review.
+4. CHECK CONSTRAINTS: Flag any at-risk constraints.
+5. ASSESS RISK: low, medium, or high.
+6. GENERATE EXPANDED PROMPT: Complete, unambiguous prompt for a code assistant.
+
+Respond ONLY with valid JSON (no markdown fencing):
+{
+  "intent": { "type": "...", "summary": "..." },
+  "primary_modules": [{ "id": "...", "name": "...", "type": "...", "action": "..." }],
+  "connected_modules": [{ "id": "...", "name": "...", "type": "...", "relationship": "...", "action": "..." }],
+  "constraints_triggered": [{ "id": "...", "rule": "...", "severity": "...", "status": "..." }],
+  "verification_checklist": [{ "item": "...", "module_id": "...", "reason": "..." }],
+  "risk_level": "...",
+  "risk_reason": "...",
+  "expanded_prompt": "..."
+}`;
+
+  const resp = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-api-key': apiKey,
+      'anthropic-version': '2023-06-01',
+      'anthropic-dangerous-direct-browser-access': 'true',
+    },
+    body: JSON.stringify({
+      model: 'claude-sonnet-4-6',
+      max_tokens: 4000,
+      system: systemPrompt,
+      messages: [{ role: 'user', content: shortPrompt }],
+    }),
+  });
+
+  if (!resp.ok) {
+    const err = await resp.json().catch(() => ({}));
+    throw new Error(err.error?.message || `API error: ${resp.status}`);
+  }
+
+  const data = await resp.json();
+  const text = data.content.filter(c => c.type === 'text').map(c => c.text).join('');
+  const cleaned = text.replace(/```json|```/g, '').trim();
+  return JSON.parse(cleaned);
+}
+
+// ── Copy to Clipboard ──
+function copyText(text, setCopied) {
+  if (navigator.clipboard?.writeText) {
+    navigator.clipboard.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); });
+  } else {
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select(); document.execCommand('copy');
+    document.body.removeChild(ta); setCopied(true); setTimeout(() => setCopied(false), 2000);
+  }
+}
+
+// ── Config Loader Component ──
+function ConfigLoader({ dispatch }) {
+  const [tab, setTab] = useState('yaml');
+  const [projYaml, setProjYaml] = useState('');
+  const [consYaml, setConsYaml] = useState('');
+  const [jsonInput, setJsonInput] = useState('');
+  const [result, setResult] = useState(null);
+
+  const loadYaml = () => {
+    try {
+      const config = parseYAML(projYaml);
+      let constraints = { constraints: [] };
+      if (consYaml.trim()) constraints = parseYAML(consYaml);
+      const validation = validateConfig(config, constraints);
+      if (!validation.valid) {
+        setResult({ type: 'error', message: validation.errors.join('; '), warnings: validation.warnings });
+        return;
+      }
+      const proj = {
+        id: crypto.randomUUID(), name: config.project?.name || 'Unnamed Project',
+        config, constraints, loaded_at: new Date().toISOString(),
+      };
+      dispatch({ type: A.LOAD_PROJECT, payload: proj });
+      setResult({
+        type: 'success',
+        message: `Loaded "${proj.name}": ${config.modules?.length || 0} modules, ${config.dependencies?.length || 0} dependencies, ${constraints.constraints?.length || 0} constraints`,
+        warnings: validation.warnings,
+      });
+    } catch (e) {
+      setResult({ type: 'error', message: `Parse error: ${e.message}`, warnings: [] });
+    }
+  };
+
+  const loadJson = () => {
+    try {
+      const data = JSON.parse(jsonInput);
+      const config = data.config || data;
+      const constraints = data.constraints || { constraints: [] };
+      const validation = validateConfig(config, constraints);
+      if (!validation.valid) {
+        setResult({ type: 'error', message: validation.errors.join('; '), warnings: validation.warnings });
+        return;
+      }
+      const proj = {
+        id: crypto.randomUUID(), name: config.project?.name || 'Unnamed Project',
+        config, constraints, loaded_at: new Date().toISOString(),
+      };
+      dispatch({ type: A.LOAD_PROJECT, payload: proj });
+      setResult({
+        type: 'success',
+        message: `Loaded "${proj.name}": ${config.modules?.length || 0} modules, ${config.dependencies?.length || 0} dependencies, ${constraints.constraints?.length || 0} constraints`,
+        warnings: validation.warnings,
+      });
+    } catch (e) {
+      setResult({ type: 'error', message: `JSON parse error: ${e.message}`, warnings: [] });
+    }
+  };
+
+  return (
+    <div className="card">
+      <div className="card-header">Load Project Configuration</div>
+      <div className="tabs">
+        <button className={`tab ${tab === 'yaml' ? 'active' : ''}`} onClick={() => setTab('yaml')}>Paste YAML</button>
+        <button className={`tab ${tab === 'json' ? 'active' : ''}`} onClick={() => setTab('json')}>Paste JSON</button>
+      </div>
+      {tab === 'yaml' ? (
+        <>
+          <div style={{ marginBottom: 12 }}>
+            <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>project.yaml</label>
+            <textarea className="textarea small" value={projYaml} onChange={e => setProjYaml(e.target.value)} placeholder="Paste project.yaml content here..." />
+          </div>
+          <div style={{ marginBottom: 12 }}>
+            <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>constraints.yaml (optional)</label>
+            <textarea className="textarea small" value={consYaml} onChange={e => setConsYaml(e.target.value)} placeholder="Paste constraints.yaml content here..." />
+          </div>
+          <div className="btn-row">
+            <button className="btn btn-primary" onClick={loadYaml} disabled={!projYaml.trim()}>Load Project</button>
+          </div>
+        </>
+      ) : (
+        <>
+          <textarea className="textarea small" value={jsonInput} onChange={e => setJsonInput(e.target.value)} placeholder='Paste JSON: { "config": { "project": {...}, "modules": [...] }, "constraints": {...} }' />
+          <div className="btn-row">
+            <button className="btn btn-primary" onClick={loadJson} disabled={!jsonInput.trim()}>Load Project</button>
+          </div>
+        </>
+      )}
+      {result && (
+        <div className={`validation-msg ${result.type === 'success' ? 'validation-ok' : 'validation-err'}`}>
+          {result.type === 'success' ? '✓ ' : '✗ '}{result.message}
+          {result.warnings?.length > 0 && (
+            <div style={{ marginTop: 6, fontSize: 12 }}>
+              {result.warnings.map((w, i) => <div key={i} style={{ color: 'var(--orange)' }}>⚠ {w}</div>)}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── Risk Indicator ──
+function RiskIndicator({ level }) {
+  const levels = { low: 1, medium: 2, high: 3 };
+  const n = levels[level] || 0;
+  const color = level === 'high' ? 'var(--red)' : level === 'medium' ? 'var(--orange)' : 'var(--green)';
+  return (
+    <div className="risk-indicator">
+      {[1,2,3].map(i => <div key={i} className={`risk-dot ${i <= n ? 'filled' : 'empty'}`} style={{ background: color }} />)}
+      <span style={{ marginLeft: 4, fontSize: 12, color, textTransform: 'capitalize' }}>{level}</span>
+    </div>
+  );
+}
+
+// ── Intent Badge ──
+function IntentBadge({ type }) {
+  const colors = {
+    'ui-enhancement': 'blue', 'api-modification': 'green', 'data-model-change': 'orange',
+    'bug-fix': 'red', 'refactor': 'purple', 'new-feature': 'blue', 'configuration': 'gray',
+  };
+  return <span className={`badge badge-${colors[type] || 'gray'}`}>{type}</span>;
+}
+
+// ── Severity Badge ──
+function SeverityBadge({ severity }) {
+  const colors = { breaking: 'red', warning: 'orange', info: 'blue' };
+  return <span className={`badge badge-${colors[severity] || 'gray'}`}>{severity}</span>;
+}
+
+// ── Dependency Graph ──
+function DependencyGraph({ config, expansion, selectedModuleId, onSelectModule, filter }) {
+  const svgRef = useRef(null);
+  const containerRef = useRef(null);
+
+  useEffect(() => {
+    if (!config?.modules?.length || !svgRef.current) return;
+
+    const svg = d3.select(svgRef.current);
+    svg.selectAll('*').remove();
+
+    const container = containerRef.current;
+    const width = container.clientWidth || 800;
+    const height = container.clientHeight || 400;
+
+    const typeColors = {
+      'frontend-page': '#3b82f6', 'frontend-component': '#3b82f6',
+      'backend-route': '#22c55e', 'backend-service': '#22c55e',
+      'database-model': '#f59e0b', 'shared-util': '#a855f7',
+      'middleware': '#a855f7', 'config': '#6b7280',
+    };
+
+    const typePositions = {
+      'frontend-page': 0.15, 'frontend-component': 0.25, 'shared-util': 0.4,
+      'middleware': 0.4, 'backend-route': 0.6, 'backend-service': 0.7,
+      'database-model': 0.85, 'config': 0.5,
+    };
+
+    let modules = config.modules;
+    if (filter !== 'all') {
+      const filterMap = {
+        frontend: ['frontend-page', 'frontend-component'],
+        backend: ['backend-route', 'backend-service'],
+        database: ['database-model'],
+        shared: ['shared-util', 'middleware', 'config'],
+      };
+      const types = filterMap[filter] || [];
+      modules = modules.filter(m => types.includes(m.type));
+    }
+    const moduleIds = new Set(modules.map(m => m.id));
+
+    const primaryIds = new Set((expansion?.primary_modules || []).map(m => m.id));
+    const connectedIds = new Set((expansion?.connected_modules || []).map(m => m.id));
+
+    const nodes = modules.map(m => ({
+      id: m.id, name: m.name, type: m.type,
+      color: typeColors[m.type] || '#6b7280',
+      radius: ['frontend-page', 'backend-route'].includes(m.type) ? 18 : 12,
+      highlight: primaryIds.has(m.id) ? 'primary' : connectedIds.has(m.id) ? 'connected' : 'none',
+      fx: null, fy: null,
+    }));
+
+    const edges = (config.dependencies || [])
+      .filter(d => moduleIds.has(d.from) && moduleIds.has(d.to))
+      .map(d => ({
+        source: d.from, target: d.to,
+        criticality: d.criticality || 'low', relationship: d.relationship || '',
+      }));
+
+    const g = svg.append('g');
+    const zoom = d3.zoom().scaleExtent([0.3, 3]).on('zoom', e => g.attr('transform', e.transform));
+    svg.call(zoom);
+
+    svg.append('defs').append('marker')
+      .attr('id', 'arrowhead').attr('viewBox', '0 -5 10 10')
+      .attr('refX', 25).attr('refY', 0)
+      .attr('markerWidth', 6).attr('markerHeight', 6).attr('orient', 'auto')
+      .append('path').attr('d', 'M0,-5L10,0L0,5').attr('fill', '#64748b');
+
+    const simulation = d3.forceSimulation(nodes)
+      .force('link', d3.forceLink(edges).id(d => d.id).distance(120))
+      .force('charge', d3.forceManyBody().strength(-300))
+      .force('center', d3.forceCenter(width / 2, height / 2))
+      .force('collision', d3.forceCollide().radius(40))
+      .force('x', d3.forceX().x(d => width * (typePositions[d.type] || 0.5)).strength(0.15))
+      .force('y', d3.forceY(height / 2).strength(0.05));
+
+    const link = g.append('g').selectAll('line').data(edges).join('line')
+      .attr('stroke', d => d.criticality === 'high' ? '#ef4444' : d.criticality === 'medium' ? '#eab308' : '#4b5563')
+      .attr('stroke-width', d => d.criticality === 'high' ? 2.5 : d.criticality === 'medium' ? 1.5 : 1)
+      .attr('stroke-dasharray', d => d.criticality === 'low' ? '4,4' : 'none')
+      .attr('marker-end', 'url(#arrowhead)');
+
+    const node = g.append('g').selectAll('g').data(nodes).join('g')
+      .call(d3.drag()
+        .on('start', (e, d) => { if (!e.active) simulation.alphaTarget(0.3).restart(); d.fx = d.x; d.fy = d.y; })
+        .on('drag', (e, d) => { d.fx = e.x; d.fy = e.y; })
+        .on('end', (e, d) => { if (!e.active) simulation.alphaTarget(0); d.fx = null; d.fy = null; })
+      );
+
+    node.append('circle')
+      .attr('r', d => d.radius)
+      .attr('fill', d => d.color)
+      .attr('stroke', d => d.highlight === 'primary' ? '#ef4444' : d.highlight === 'connected' ? '#f59e0b' : 'transparent')
+      .attr('stroke-width', d => d.highlight !== 'none' ? 3 : 0)
+      .attr('opacity', 0.85)
+      .style('cursor', 'pointer')
+      .on('click', (e, d) => onSelectModule(d.id));
+
+    node.append('text')
+      .text(d => d.name.length > 18 ? d.name.slice(0, 16) + '...' : d.name)
+      .attr('dy', d => d.radius + 14)
+      .attr('text-anchor', 'middle')
+      .attr('fill', '#94a3b8')
+      .attr('font-size', '10px')
+      .style('pointer-events', 'none');
+
+    simulation.on('tick', () => {
+      link.attr('x1', d => d.source.x).attr('y1', d => d.source.y)
+          .attr('x2', d => d.target.x).attr('y2', d => d.target.y);
+      node.attr('transform', d => `translate(${d.x},${d.y})`);
+    });
+
+    return () => simulation.stop();
+  }, [config, expansion, filter]);
+
+  return (
+    <div className="graph-container" ref={containerRef}>
+      <svg ref={svgRef} />
+    </div>
+  );
+}
+
+// ── Module Detail Panel ──
+function ModuleDetail({ module, config }) {
+  if (!module) return null;
+  return (
+    <div className="card" style={{ borderColor: 'var(--blue)' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+        <span style={{ fontWeight: 600 }}>{module.name}</span>
+        <span className="badge badge-blue">{module.type}</span>
+      </div>
+      <div style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 8 }}>{module.path}</div>
+      <div style={{ fontSize: 13, marginBottom: 12 }}>{module.description?.replace(/^EXAMPLE\s*--\s*/i, '')}</div>
+      {module.files?.length > 0 && (
+        <div style={{ marginBottom: 8 }}>
+          <div style={{ fontSize: 11, color: 'var(--text-dim)', marginBottom: 4 }}>FILES</div>
+          {module.files.map(f => <div key={f} style={{ fontSize: 11, color: 'var(--text-muted)' }}>{f}</div>)}
+        </div>
+      )}
+      {module.depends_on?.length > 0 && (
+        <div style={{ marginBottom: 8 }}>
+          <div style={{ fontSize: 11, color: 'var(--text-dim)', marginBottom: 4 }}>DEPENDS ON</div>
+          {module.depends_on.map(d => <span key={d} className="tag">{d}</span>)}
+        </div>
+      )}
+      {module.depended_by?.length > 0 && (
+        <div style={{ marginBottom: 8 }}>
+          <div style={{ fontSize: 11, color: 'var(--text-dim)', marginBottom: 4 }}>DEPENDED BY</div>
+          {module.depended_by.map(d => <span key={d} className="tag">{d}</span>)}
+        </div>
+      )}
+      {module.api_endpoints?.length > 0 && (
+        <div style={{ marginBottom: 8 }}>
+          <div style={{ fontSize: 11, color: 'var(--text-dim)', marginBottom: 4 }}>API ENDPOINTS</div>
+          {module.api_endpoints.map(e => <div key={e} style={{ fontSize: 11, fontFamily: 'monospace', color: 'var(--green)' }}>{e}</div>)}
+        </div>
+      )}
+      {module.state_keys?.length > 0 && (
+        <div>
+          <div style={{ fontSize: 11, color: 'var(--text-dim)', marginBottom: 4 }}>SHARED STATE</div>
+          {module.state_keys.map(s => <span key={s} className="tag">{s}</span>)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── Expansion Display ──
+function ExpansionDisplay({ expansion }) {
+  const [copied, setCopied] = useState(false);
+  if (!expansion) return null;
+
+  return (
+    <>
+      <div className="card">
+        <div className="impact-bar">
+          <div className="impact-item"><IntentBadge type={expansion.intent?.type} /></div>
+          <div className="impact-item"><strong>Risk:</strong> <RiskIndicator level={expansion.risk_level} /></div>
+          <div className="impact-item"><strong>{expansion.primary_modules?.length || 0}</strong> primary</div>
+          <div className="impact-item"><strong>{expansion.connected_modules?.length || 0}</strong> connected</div>
+          <div className="impact-item"><strong>{expansion.constraints_triggered?.length || 0}</strong> constraints</div>
+        </div>
+      </div>
+
+      <div className="card">
+        <div style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 8 }}>{expansion.intent?.summary}</div>
+        <div className="columns">
+          <div>
+            <div className="card-header">Primary Modules</div>
+            {(expansion.primary_modules || []).map(m => (
+              <div key={m.id} className="module-card primary">
+                <div className="module-card-name">{m.name}</div>
+                <div className="module-card-detail">{m.action}</div>
+              </div>
+            ))}
+          </div>
+          <div>
+            <div className="card-header">Connected Modules</div>
+            {(expansion.connected_modules || []).map(m => (
+              <div key={m.id} className="module-card connected">
+                <div className="module-card-name">{m.name}</div>
+                <div className="module-card-detail">{m.relationship}</div>
+                <span className={`badge badge-${m.action === 'update' ? 'orange' : m.action === 'verify' ? 'blue' : 'gray'}`} style={{ marginTop: 4 }}>{m.action}</span>
+              </div>
+            ))}
+          </div>
+          <div>
+            <div className="card-header">Constraints</div>
+            {(expansion.constraints_triggered || []).map(c => (
+              <div key={c.id} className="module-card constraint">
+                <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginBottom: 4 }}>
+                  <SeverityBadge severity={c.severity} />
+                  <span className={`badge badge-${c.status === 'compliant' ? 'green' : c.status === 'at-risk' ? 'orange' : 'red'}`}>{c.status}</span>
+                </div>
+                <div className="module-card-detail">{c.rule?.slice(0, 120)}{c.rule?.length > 120 ? '...' : ''}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {expansion.verification_checklist?.length > 0 && (
+        <div className="card">
+          <div className="card-header">Verification Checklist</div>
+          {expansion.verification_checklist.map((v, i) => (
+            <div key={i} className="checklist-item">
+              <input type="checkbox" />
+              <div>
+                <div style={{ fontSize: 13 }}>{v.item}</div>
+                <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>{v.reason}</div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div className="card">
+        <div className="card-header">Expanded Prompt</div>
+        <div className="expanded-prompt">
+          <button className={`copy-btn ${copied ? 'copied' : ''}`} onClick={() => copyText(expansion.expanded_prompt, setCopied)}>
+            {copied ? '✓ Copied' : 'Copy'}
+          </button>
+          <pre>{expansion.expanded_prompt}</pre>
+        </div>
+      </div>
+    </>
+  );
+}
+
+// ── YAML Serializer (for Maintainer export) ──
+function toYAML(obj, indent = 0) {
+  const pad = '  '.repeat(indent);
+  let out = '';
+  if (Array.isArray(obj)) {
+    obj.forEach(item => {
+      if (typeof item === 'object' && item !== null && !Array.isArray(item)) {
+        const keys = Object.keys(item);
+        out += `${pad}- ${keys[0]}: ${serializeVal(item[keys[0]])}\n`;
+        keys.slice(1).forEach(k => { out += `${pad}  ${k}: ${serializeVal(item[k])}\n`; });
+      } else {
+        out += `${pad}- ${serializeVal(item)}\n`;
+      }
+    });
+  } else if (typeof obj === 'object' && obj !== null) {
+    Object.entries(obj).forEach(([k, v]) => {
+      if (Array.isArray(v)) {
+        if (v.length === 0) { out += `${pad}${k}: []\n`; }
+        else if (v.every(x => typeof x !== 'object')) { out += `${pad}${k}:\n`; v.forEach(x => { out += `${pad}  - ${serializeVal(x)}\n`; }); }
+        else { out += `${pad}${k}:\n${toYAML(v, indent + 1)}`; }
+      } else if (typeof v === 'object' && v !== null) {
+        out += `${pad}${k}:\n${toYAML(v, indent + 1)}`;
+      } else {
+        out += `${pad}${k}: ${serializeVal(v)}\n`;
+      }
+    });
+  }
+  return out;
+}
+function serializeVal(v) {
+  if (v === null || v === undefined) return '""';
+  if (typeof v === 'string') return v.includes(':') || v.includes('#') || v.includes('"') ? `"${v.replace(/"/g, '\\"')}"` : `"${v}"`;
+  return String(v);
+}
+
+// ── Maintainer Mode ──
+function MaintainerMode({ project, dispatch }) {
+  const [tab, setTab] = useState('modules');
+  const [selectedId, setSelectedId] = useState(null);
+  const config = project?.config;
+  const constraints = project?.constraints;
+  if (!config) return <div className="empty-state"><div className="empty-state-text">Load a project first</div></div>;
+
+  const modules = config.modules || [];
+  const deps = config.dependencies || [];
+  const cons = constraints?.constraints || [];
+  const selected = modules.find(m => m.id === selectedId);
+
+  const exportYaml = () => {
+    const yaml = toYAML({ project: config.project, modules: config.modules, dependencies: config.dependencies, shared_state: config.shared_state });
+    return yaml;
+  };
+
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: '220px 1fr', gap: 16 }}>
+      <div>
+        <div className="card" style={{ position: 'sticky', top: 80 }}>
+          <div className="tabs" style={{ marginBottom: 0 }}>
+            <button className={`tab ${tab === 'modules' ? 'active' : ''}`} onClick={() => setTab('modules')}>Modules ({modules.length})</button>
+            <button className={`tab ${tab === 'export' ? 'active' : ''}`} onClick={() => setTab('export')}>Export</button>
+          </div>
+          {tab === 'modules' && (
+            <div style={{ maxHeight: 500, overflowY: 'auto', marginTop: 8 }}>
+              {modules.map(m => (
+                <div key={m.id}
+                  onClick={() => setSelectedId(m.id)}
+                  style={{ padding: '6px 8px', cursor: 'pointer', borderRadius: 4, fontSize: 12,
+                    background: selectedId === m.id ? 'rgba(59,130,246,0.15)' : 'transparent',
+                    color: selectedId === m.id ? 'var(--blue)' : 'var(--text-muted)', marginBottom: 2 }}>
+                  {m.name}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+      <div>
+        {tab === 'modules' && selected && <ModuleDetail module={selected} config={config} />}
+        {tab === 'modules' && !selected && (
+          <div className="empty-state"><div className="empty-state-text">Select a module from the sidebar</div></div>
+        )}
+        {tab === 'export' && (
+          <div className="card">
+            <div className="card-header">Export Configuration</div>
+            <ExportPanel config={config} constraints={constraints} />
+          </div>
+        )}
+        <div className="card">
+          <div className="card-header">Dependency Graph</div>
+          <DependencyGraph config={config} expansion={null} selectedModuleId={selectedId} onSelectModule={setSelectedId} filter="all" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ExportPanel({ config, constraints }) {
+  const [copiedP, setCopiedP] = useState(false);
+  const [copiedC, setCopiedC] = useState(false);
+  const [copiedT, setCopiedT] = useState(false);
+
+  const projYaml = useMemo(() => toYAML({ project: config.project, modules: config.modules, dependencies: config.dependencies, shared_state: config.shared_state }), [config]);
+  const consYaml = useMemo(() => constraints ? toYAML({ constraints: constraints.constraints }) : '', [constraints]);
+
+  const table = useMemo(() => {
+    let t = '| Module | Type | Depends On | Depended By | API Endpoints | Shared State |\n';
+    t += '|--------|------|------------|-------------|---------------|---------------|\n';
+    (config.modules || []).forEach(m => {
+      t += `| ${m.id} | ${m.type} | ${(m.depends_on||[]).join(', ')||'-'} | ${(m.depended_by||[]).join(', ')||'-'} | ${(m.api_endpoints||[]).slice(0,2).join(', ')||'-'} | ${(m.state_keys||[]).join(', ')||'-'} |\n`;
+    });
+    return t;
+  }, [config]);
+
+  return (
+    <div>
+      <div style={{ marginBottom: 16 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+          <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>project.yaml</span>
+          <button className={`btn btn-sm btn-secondary ${copiedP ? 'copied' : ''}`} onClick={() => copyText(projYaml, setCopiedP)}>{copiedP ? '✓ Copied' : 'Copy'}</button>
+        </div>
+        <pre style={{ background: 'var(--bg-input)', border: '1px solid var(--border)', borderRadius: 6, padding: 12, fontSize: 11, maxHeight: 200, overflowY: 'auto', color: 'var(--text-muted)' }}>{projYaml.slice(0, 2000)}{projYaml.length > 2000 ? '\n...' : ''}</pre>
+      </div>
+      <div style={{ marginBottom: 16 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+          <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>constraints.yaml</span>
+          <button className={`btn btn-sm btn-secondary ${copiedC ? 'copied' : ''}`} onClick={() => copyText(consYaml, setCopiedC)}>{copiedC ? '✓ Copied' : 'Copy'}</button>
+        </div>
+        <pre style={{ background: 'var(--bg-input)', border: '1px solid var(--border)', borderRadius: 6, padding: 12, fontSize: 11, maxHeight: 200, overflowY: 'auto', color: 'var(--text-muted)' }}>{consYaml.slice(0, 1000)}{consYaml.length > 1000 ? '\n...' : ''}</pre>
+      </div>
+      <div>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+          <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>CLAUDE.md dependency table</span>
+          <button className={`btn btn-sm btn-secondary ${copiedT ? 'copied' : ''}`} onClick={() => copyText(table, setCopiedT)}>{copiedT ? '✓ Copied' : 'Copy'}</button>
+        </div>
+        <pre style={{ background: 'var(--bg-input)', border: '1px solid var(--border)', borderRadius: 6, padding: 12, fontSize: 11, maxHeight: 200, overflowY: 'auto', color: 'var(--text-muted)' }}>{table}</pre>
+      </div>
+    </div>
+  );
+}
+
+// ── Main App ──
+function App() {
+  const [state, dispatch] = useReducer(reducer, initialState);
+  const activeProject = state.projects.find(p => p.id === state.activeProjectId);
+  const selectedModule = activeProject?.config?.modules?.find(m => m.id === state.ui.selectedModuleId);
+
+  const handleExpand = async () => {
+    if (!state.prompt.input.trim() || !activeProject) return;
+    if (!state.apiKey.trim()) {
+      dispatch({ type: A.SET_EXPANSION_ERROR, payload: 'Please enter your Anthropic API key above.' });
+      return;
+    }
+    dispatch({ type: A.SET_EXPANSION_LOADING, payload: true });
+    try {
+      const result = await expandPrompt(state.prompt.input, activeProject.config, activeProject.constraints, state.apiKey);
+      dispatch({ type: A.SET_EXPANSION, payload: result });
+    } catch (e) {
+      dispatch({ type: A.SET_EXPANSION_ERROR, payload: e.message });
+    }
+  };
+
+  return (
+    <div style={{ paddingBottom: 50 }}>
+      <div className="header">
+        <div className="header-title">Prompt Expander</div>
+        <div className="header-right">
+          <select className="project-select"
+            value={state.activeProjectId || ''}
+            onChange={e => dispatch({ type: A.SET_ACTIVE_PROJECT, payload: e.target.value || null })}>
+            <option value="">No project loaded</option>
+            {state.projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+          <div className="mode-toggle">
+            <button className={`mode-btn ${state.mode === 'team' ? 'active' : ''}`} onClick={() => dispatch({ type: A.SET_MODE, payload: 'team' })}>Team</button>
+            <button className={`mode-btn ${state.mode === 'maintainer' ? 'active' : ''}`} onClick={() => dispatch({ type: A.SET_MODE, payload: 'maintainer' })}>Maintainer</button>
+          </div>
+        </div>
+      </div>
+
+      <div className="main">
+        {!activeProject && <ConfigLoader dispatch={dispatch} />}
+
+        {activeProject && state.mode === 'team' && (
+          <>
+            <div className="card">
+              <div className="api-key-input">
+                <input type="password" placeholder="Anthropic API key (required for expansion)" value={state.apiKey}
+                  onChange={e => dispatch({ type: A.SET_API_KEY, payload: e.target.value })} />
+              </div>
+              <div className="card-header">What do you want to change?</div>
+              <textarea className="prompt-input" value={state.prompt.input}
+                onChange={e => dispatch({ type: A.SET_PROMPT, payload: e.target.value })}
+                placeholder="Type a short prompt... e.g., 'add percentile data to the results tab'"
+                onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleExpand(); } }} />
+              <div className="btn-row">
+                <button className="btn btn-primary" onClick={handleExpand} disabled={state.prompt.loading || !state.prompt.input.trim()}>
+                  {state.prompt.loading ? <><span className="spinner" style={{ marginRight: 8 }} /> Expanding...</> : 'Expand Prompt'}
+                </button>
+                <button className="btn btn-secondary" onClick={() => dispatch({ type: A.CLEAR_EXPANSION })}>Clear</button>
+              </div>
+              {state.prompt.error && <div className="validation-msg validation-err">✗ {state.prompt.error}</div>}
+            </div>
+
+            <ExpansionDisplay expansion={state.prompt.expansion} />
+
+            <div className="card">
+              <div className="section-toggle">
+                <div className="card-header" style={{ marginBottom: 0 }}>Dependency Graph</div>
+                <div style={{ display: 'flex', gap: 4 }}>
+                  {['all', 'frontend', 'backend', 'database', 'shared'].map(f => (
+                    <button key={f} className={`btn btn-sm ${state.ui.graphFilter === f ? 'btn-primary' : 'btn-secondary'}`}
+                      onClick={() => dispatch({ type: A.SET_GRAPH_FILTER, payload: f })}>{f}</button>
+                  ))}
+                </div>
+              </div>
+              <div style={{ marginTop: 12 }}>
+                <DependencyGraph config={activeProject.config} expansion={state.prompt.expansion}
+                  selectedModuleId={state.ui.selectedModuleId}
+                  onSelectModule={id => dispatch({ type: A.SET_SELECTED_MODULE, payload: id })}
+                  filter={state.ui.graphFilter} />
+              </div>
+              {selectedModule && <div style={{ marginTop: 12 }}><ModuleDetail module={selectedModule} config={activeProject.config} /></div>}
+            </div>
+          </>
+        )}
+
+        {activeProject && state.mode === 'maintainer' && (
+          <MaintainerMode project={activeProject} dispatch={dispatch} />
+        )}
+
+        {activeProject && (
+          <div style={{ marginTop: 16 }}>
+            <ConfigLoader dispatch={dispatch} />
+          </div>
+        )}
+      </div>
+
+      <div className="footer">
+        <span>
+          {activeProject
+            ? `Project: ${activeProject.name} | Modules: ${activeProject.config.modules?.length || 0} | Deps: ${activeProject.config.dependencies?.length || 0} | Constraints: ${activeProject.constraints?.constraints?.length || 0}`
+            : 'No project loaded'}
+        </span>
+        <span>Prompt Expander v1.0</span>
+      </div>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+</script>
+</body>
+</html>

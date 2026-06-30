@@ -1,0 +1,1185 @@
+# ============================================================
+# Prompt Expander -- Project Configuration
+# Generated: 2026-06-26T00:00:00Z
+# Last Scanned: 2026-06-26T00:00:00Z
+# Maintainer: Narasimha
+#
+# This file is the source of truth for the module registry
+# and dependency map. It is read by:
+#   - Claude Code (via CLAUDE.md reference)
+#   - The Prompt Expander Skill App
+#
+# EDITING: Only the designated maintainer should modify this
+# file. Changes should be committed through a pull request.
+# ============================================================
+
+# -- Project Metadata --
+# This section uses REAL data from the project.
+project:
+  name: "ECL Stress Test Platform"
+  path: "C:/Users/naras/Projects/12. Stress Test/ecl_platform"
+  version: "1.0.0"
+  last_scanned: "2026-06-26T00:00:00Z"
+  maintainer: "Narasimha"
+  stack:
+    frontend: "Next.js 16.2.9 + React 18.3.1 + TypeScript 5.6.3"
+    backend: "FastAPI 0.115.6 + Python (Uvicorn 0.34.0)"
+    database: "PostgreSQL 16 via SQLAlchemy 2.0.36 (async, asyncpg 0.30.0) + Alembic 1.14.1"
+    additional:
+      - "Redis 7.4 (cache + Celery broker)"
+      - "Celery 5.4.0 (task queue)"
+      - "MinIO (object storage)"
+      - "Zustand 5.0.0 (frontend state)"
+      - "React Query 5.59.0 (data fetching)"
+      - "Axios 1.7.7 (HTTP client)"
+      - "Zod 3.23.8 (frontend validation)"
+      - "Pydantic 2.10.4 (backend validation)"
+      - "Recharts 2.13.0 (charts)"
+      - "Tailwind CSS 3.4.13 (styling)"
+      - "Playwright 1.61.1 (E2E testing)"
+      - "Pytest 8.3.4 (backend testing)"
+
+# -- Module Registry --
+# Each module represents an independently identifiable unit
+# of the codebase: a page, component, API route group,
+# database model, service, utility, or middleware.
+#
+# FIELD REFERENCE:
+#   id:            Unique kebab-case identifier (used in dependency references)
+#   type:          One of: frontend-page, frontend-component, backend-route,
+#                  backend-service, database-model, shared-util, middleware, config
+#   name:          Human-readable display name
+#   path:          Relative path from project root to the module's directory or primary file
+#   files:         List of key files that belong to this module
+#   description:   1-2 sentence description of what this module does
+#   depends_on:    List of module IDs that this module imports from or calls
+#   depended_by:   List of module IDs that import from or call this module
+#   api_endpoints: API routes this module exposes (backend) or consumes (frontend)
+#   state_keys:    Shared state keys this module reads from or writes to
+#   tags:          Categorization tags for filtering
+#
+# EXAMPLE ENTRIES (based on discovery -- scanner will refine):
+modules:
+  # -- Frontend Pages --
+  - id: "scenarios-page"
+    type: "frontend-page"
+    name: "Scenarios Page"
+    path: "frontend/src/app/(dashboard)/scenarios/"
+    files:
+      - "frontend/src/app/(dashboard)/scenarios/page.tsx"
+      - "frontend/src/app/(dashboard)/scenarios/[id]/page.tsx"
+      - "frontend/src/app/(dashboard)/scenarios/new/page.tsx"
+      - "frontend/src/app/(dashboard)/scenarios/new/context.tsx"
+      - "frontend/src/app/(dashboard)/scenarios/new/panes/StartPane.tsx"
+      - "frontend/src/app/(dashboard)/scenarios/new/panes/ConfigurePane.tsx"
+      - "frontend/src/app/(dashboard)/scenarios/new/panes/CoherencePane.tsx"
+      - "frontend/src/app/(dashboard)/scenarios/new/panes/ReviewPane.tsx"
+    description: "EXAMPLE -- Scenario listing, detail view, and multi-step creation wizard with 10 panes for stress scenario authoring."
+    depends_on:
+      - "scenario-api-service"
+      - "scenarios-backend-module"
+      - "zustand-store"
+    depended_by: []
+    api_endpoints:
+      - "GET /api/v1/scenario"
+      - "POST /api/v1/scenario"
+      - "GET /api/v1/scenario/{id}"
+      - "PUT /api/v1/scenario/{id}"
+    state_keys:
+      - "activeCycleId"
+    tags:
+      - "frontend"
+      - "page"
+      - "scenarios"
+
+  - id: "ecl-page"
+    type: "frontend-page"
+    name: "ECL Engine Page"
+    path: "frontend/src/app/(dashboard)/ecl/"
+    files:
+      - "frontend/src/app/(dashboard)/ecl/page.tsx"
+    description: "EXAMPLE -- ECL calculation dashboard showing results, stage migration, and loss waterfall."
+    depends_on:
+      - "ecl-api-service"
+      - "ecl-engine-backend-module"
+      - "zustand-store"
+    depended_by: []
+    api_endpoints:
+      - "GET /api/v1/data/ecl-results/{cycle_id}"
+      - "GET /api/v1/data/ecl-results/{cycle_id}/segments"
+      - "POST /api/v1/ecl_engine/calculate"
+    state_keys:
+      - "activeCycleId"
+    tags:
+      - "frontend"
+      - "page"
+      - "ecl"
+
+  - id: "data-management-page"
+    type: "frontend-page"
+    name: "Data Management Page"
+    path: "frontend/src/app/(dashboard)/data-management/"
+    files:
+      - "frontend/src/app/(dashboard)/data-management/page.tsx"
+      - "frontend/src/app/(dashboard)/data-management/types.ts"
+      - "frontend/src/app/(dashboard)/data-management/panes/UploadPane.tsx"
+      - "frontend/src/app/(dashboard)/data-management/panes/DictionaryPane.tsx"
+      - "frontend/src/app/(dashboard)/data-management/panes/QualityPane.tsx"
+      - "frontend/src/app/(dashboard)/data-management/panes/ReconcilePane.tsx"
+      - "frontend/src/app/(dashboard)/data-management/panes/FreezePane.tsx"
+      - "frontend/src/app/(dashboard)/data-management/panes/ShortlistPane.tsx"
+      - "frontend/src/app/(dashboard)/data-management/panes/index.ts"
+    description: "EXAMPLE -- Data ingestion hub with 7 sub-panes: upload, dictionary, quality, reconcile, freeze, shortlist."
+    depends_on:
+      - "data-integration-api-service"
+      - "data-integration-backend-module"
+      - "zustand-store"
+    depended_by: []
+    api_endpoints:
+      - "POST /api/v1/data/datasets"
+      - "GET /api/v1/data/datasets"
+      - "POST /api/v1/data/dictionary/auto-detect"
+      - "GET /api/v1/data/quality/metrics"
+      - "POST /api/v1/data/freeze"
+      - "POST /api/v1/data/reconcile/ecl"
+    state_keys:
+      - "activeCycleId"
+    tags:
+      - "frontend"
+      - "page"
+      - "data"
+
+  - id: "governance-page"
+    type: "frontend-page"
+    name: "Governance Page"
+    path: "frontend/src/app/(dashboard)/governance/"
+    files:
+      - "frontend/src/app/(dashboard)/governance/page.tsx"
+    description: "EXAMPLE -- Cycle governance dashboard with stage tracking, sign-off workflow, and approval chain."
+    depends_on:
+      - "governance-api-service"
+      - "governance-backend-module"
+      - "zustand-store"
+    depended_by: []
+    api_endpoints:
+      - "GET /api/v1/data/governance/{cycle_id}/status"
+      - "POST /api/v1/governance/cycle"
+      - "POST /api/v1/governance/sign-off"
+    state_keys:
+      - "activeCycleId"
+      - "stage"
+    tags:
+      - "frontend"
+      - "page"
+      - "governance"
+
+  # -- Frontend Components --
+  - id: "sidebar-component"
+    type: "frontend-component"
+    name: "Sidebar Navigation"
+    path: "frontend/src/components/layout/"
+    files:
+      - "frontend/src/components/layout/Sidebar.tsx"
+      - "frontend/src/components/layout/TopBar.tsx"
+    description: "EXAMPLE -- Main navigation sidebar and top bar. Controls page routing and displays active cycle info."
+    depends_on:
+      - "zustand-store"
+      - "auth-context"
+    depended_by:
+      - "dashboard-layout"
+    api_endpoints: []
+    state_keys:
+      - "sidebarCollapsed"
+      - "activeTab"
+      - "user"
+    tags:
+      - "frontend"
+      - "component"
+      - "layout"
+
+  - id: "chart-components"
+    type: "frontend-component"
+    name: "Chart Components"
+    path: "frontend/src/components/charts/"
+    files:
+      - "frontend/src/components/charts/BarChart.tsx"
+      - "frontend/src/components/charts/DonutChart.tsx"
+      - "frontend/src/components/charts/Heatmap.tsx"
+      - "frontend/src/components/charts/LineChart.tsx"
+      - "frontend/src/components/charts/WaterfallChart.tsx"
+    description: "EXAMPLE -- Reusable chart components built on Recharts. Used across ECL, sensitivity, comparison, and capital pages."
+    depends_on: []
+    depended_by:
+      - "ecl-page"
+    api_endpoints: []
+    state_keys: []
+    tags:
+      - "frontend"
+      - "component"
+      - "charts"
+
+  # -- Frontend Shared/State --
+  - id: "zustand-store"
+    type: "shared-util"
+    name: "Zustand App Store"
+    path: "frontend/src/store/"
+    files:
+      - "frontend/src/store/index.ts"
+    description: "EXAMPLE -- Global state store with AuthSlice (user, token), UISlice (sidebar, activeTab, notifications), and CycleSlice (activeCycleId, stage)."
+    depends_on: []
+    depended_by:
+      - "scenarios-page"
+      - "ecl-page"
+      - "data-management-page"
+      - "governance-page"
+      - "sidebar-component"
+    api_endpoints: []
+    state_keys:
+      - "user"
+      - "token"
+      - "sidebarCollapsed"
+      - "activeTab"
+      - "notifications"
+      - "activeCycleId"
+      - "stage"
+    tags:
+      - "frontend"
+      - "state"
+      - "shared"
+
+  - id: "auth-context"
+    type: "shared-util"
+    name: "Auth Context"
+    path: "frontend/src/contexts/"
+    files:
+      - "frontend/src/contexts/AuthContext.tsx"
+      - "frontend/src/contexts/TenantContext.tsx"
+      - "frontend/src/contexts/ThemeContext.tsx"
+    description: "EXAMPLE -- React context providers for authentication, multi-tenant org switching, and theme management."
+    depends_on:
+      - "api-client"
+    depended_by:
+      - "sidebar-component"
+      - "dashboard-layout"
+    api_endpoints:
+      - "POST /api/v1/auth/login"
+      - "GET /api/v1/auth/me"
+    state_keys:
+      - "user"
+      - "token"
+    tags:
+      - "frontend"
+      - "context"
+      - "auth"
+
+  - id: "api-client"
+    type: "shared-util"
+    name: "API Client (Axios)"
+    path: "frontend/src/lib/"
+    files:
+      - "frontend/src/lib/api.ts"
+      - "frontend/src/lib/auth.ts"
+      - "frontend/src/services/api/client.ts"
+    description: "EXAMPLE -- Axios-based HTTP client with JWT token injection, X-Request-ID tracing, 401 handling, and error normalization."
+    depends_on:
+      - "zustand-store"
+    depended_by:
+      - "auth-context"
+      - "scenario-api-service"
+      - "ecl-api-service"
+      - "data-integration-api-service"
+      - "governance-api-service"
+    api_endpoints: []
+    state_keys:
+      - "token"
+    tags:
+      - "frontend"
+      - "shared"
+      - "http"
+
+  # -- Frontend API Service Modules --
+  - id: "scenario-api-service"
+    type: "shared-util"
+    name: "Scenario API Service"
+    path: "frontend/src/services/api/scenarios/"
+    files:
+      - "frontend/src/services/api/scenarios/index.ts"
+      - "frontend/src/services/api/scenarios/stress-definitions.ts"
+    description: "EXAMPLE -- Frontend API client for scenario CRUD, stress definitions, and scenario library operations."
+    depends_on:
+      - "api-client"
+    depended_by:
+      - "scenarios-page"
+    api_endpoints:
+      - "POST /api/v1/scenario"
+      - "GET /api/v1/scenario/{id}"
+      - "PUT /api/v1/scenario/{id}"
+      - "DELETE /api/v1/scenario/{id}"
+    state_keys: []
+    tags:
+      - "frontend"
+      - "service"
+      - "api"
+
+  - id: "ecl-api-service"
+    type: "shared-util"
+    name: "ECL API Service"
+    path: "frontend/src/services/api/ecl/"
+    files:
+      - "frontend/src/services/api/ecl/index.ts"
+    description: "EXAMPLE -- Frontend API client for ECL calculation triggers and result retrieval."
+    depends_on:
+      - "api-client"
+    depended_by:
+      - "ecl-page"
+    api_endpoints:
+      - "POST /api/v1/ecl_engine/calculate"
+      - "GET /api/v1/ecl_engine/results/{run_id}"
+    state_keys: []
+    tags:
+      - "frontend"
+      - "service"
+      - "api"
+
+  - id: "data-integration-api-service"
+    type: "shared-util"
+    name: "Data Integration API Service"
+    path: "frontend/src/services/api/data-integration/"
+    files:
+      - "frontend/src/services/api/data-integration/index.ts"
+    description: "EXAMPLE -- Frontend API client for data upload, dictionary, quality checks, and freeze operations."
+    depends_on:
+      - "api-client"
+    depended_by:
+      - "data-management-page"
+    api_endpoints:
+      - "POST /api/v1/data/datasets"
+      - "POST /api/v1/data/dictionary/auto-detect"
+      - "GET /api/v1/data/quality/metrics"
+      - "POST /api/v1/data/freeze"
+    state_keys: []
+    tags:
+      - "frontend"
+      - "service"
+      - "api"
+
+  - id: "governance-api-service"
+    type: "shared-util"
+    name: "Governance API Service"
+    path: "frontend/src/services/api/governance/"
+    files:
+      - "frontend/src/services/api/governance/index.ts"
+    description: "EXAMPLE -- Frontend API client for cycle management, sign-off workflow, and governance status."
+    depends_on:
+      - "api-client"
+    depended_by:
+      - "governance-page"
+    api_endpoints:
+      - "POST /api/v1/governance/cycle"
+      - "GET /api/v1/governance/cycle/{id}"
+      - "POST /api/v1/governance/sign-off"
+    state_keys: []
+    tags:
+      - "frontend"
+      - "service"
+      - "api"
+
+  # -- Backend Modules --
+  - id: "scenarios-backend-module"
+    type: "backend-route"
+    name: "Scenario Module (Backend)"
+    path: "backend/app/modules/scenario/"
+    files:
+      - "backend/app/modules/scenario/router.py"
+      - "backend/app/modules/scenario/schemas.py"
+      - "backend/app/modules/scenario/service.py"
+    description: "EXAMPLE -- FastAPI router for scenario CRUD, validation, and scenario library management."
+    depends_on:
+      - "scenario-model"
+      - "scenario-service"
+      - "auth-middleware"
+    depended_by:
+      - "scenarios-page"
+    api_endpoints:
+      - "POST /api/v1/scenario"
+      - "GET /api/v1/scenario/{id}"
+      - "PUT /api/v1/scenario/{id}"
+      - "DELETE /api/v1/scenario/{id}"
+    state_keys: []
+    tags:
+      - "backend"
+      - "module"
+      - "scenarios"
+
+  - id: "ecl-engine-backend-module"
+    type: "backend-route"
+    name: "ECL Engine Module (Backend)"
+    path: "backend/app/modules/ecl_engine/"
+    files:
+      - "backend/app/modules/ecl_engine/router.py"
+      - "backend/app/modules/ecl_engine/schemas.py"
+      - "backend/app/modules/ecl_engine/service.py"
+    description: "EXAMPLE -- FastAPI router for ECL calculation triggers and result retrieval. Orchestrates PD, LGD, EAD models."
+    depends_on:
+      - "ecl-result-model"
+      - "ecl-engine-service"
+      - "auth-middleware"
+    depended_by:
+      - "ecl-page"
+    api_endpoints:
+      - "POST /api/v1/ecl_engine/calculate"
+      - "GET /api/v1/ecl_engine/results/{run_id}"
+    state_keys: []
+    tags:
+      - "backend"
+      - "module"
+      - "ecl"
+
+  - id: "data-integration-backend-module"
+    type: "backend-route"
+    name: "Data Integration Module (Backend)"
+    path: "backend/app/modules/data_integration/"
+    files:
+      - "backend/app/modules/data_integration/router.py"
+      - "backend/app/modules/data_integration/schemas.py"
+      - "backend/app/modules/data_integration/service.py"
+    description: "EXAMPLE -- FastAPI router for data ingestion pipelines, source profile management, and dataset versioning."
+    depends_on:
+      - "facility-model"
+      - "source-profile-model"
+      - "dataset-version-model"
+      - "ingestion-service"
+      - "auth-middleware"
+    depended_by:
+      - "data-management-page"
+    api_endpoints:
+      - "POST /api/v1/data_integration/upload"
+      - "GET /api/v1/data_integration/sources"
+    state_keys: []
+    tags:
+      - "backend"
+      - "module"
+      - "data"
+
+  - id: "governance-backend-module"
+    type: "backend-route"
+    name: "Governance Module (Backend)"
+    path: "backend/app/modules/governance/"
+    files:
+      - "backend/app/modules/governance/router.py"
+      - "backend/app/modules/governance/schemas.py"
+      - "backend/app/modules/governance/service.py"
+    description: "EXAMPLE -- FastAPI router for cycle creation, stage transitions, sign-off workflow, and approval chain."
+    depends_on:
+      - "cycle-model"
+      - "governance-service"
+      - "auth-middleware"
+    depended_by:
+      - "governance-page"
+    api_endpoints:
+      - "POST /api/v1/governance/cycle"
+      - "GET /api/v1/governance/cycle/{id}"
+      - "POST /api/v1/governance/sign-off"
+    state_keys: []
+    tags:
+      - "backend"
+      - "module"
+      - "governance"
+
+  # -- Backend Services --
+  - id: "ecl-engine-service"
+    type: "backend-service"
+    name: "ECL Engine Service"
+    path: "backend/app/services/ecl_engine/"
+    files:
+      - "backend/app/services/ecl_engine/calculator/aggregation.py"
+      - "backend/app/services/ecl_engine/calculator/ecl_roll_forward.py"
+      - "backend/app/services/ecl_engine/pd_models/logistic.py"
+      - "backend/app/services/ecl_engine/pd_models/vasicek.py"
+      - "backend/app/services/ecl_engine/pd_models/arimax.py"
+      - "backend/app/services/ecl_engine/lgd_models/collateral_based.py"
+      - "backend/app/services/ecl_engine/lgd_models/workout.py"
+      - "backend/app/services/ecl_engine/ead_models/amortisation.py"
+      - "backend/app/services/ecl_engine/ead_models/utilisation.py"
+      - "backend/app/services/ecl_engine/sicr/staging.py"
+    description: "EXAMPLE -- Core ECL computation with PD models (logistic, Vasicek, ARIMAX), LGD models (collateral, workout), EAD models (amortisation, utilisation), SICR staging, and aggregation."
+    depends_on:
+      - "ecl-result-model"
+      - "facility-model"
+      - "scenario-model"
+      - "segment-model"
+    depended_by:
+      - "ecl-engine-backend-module"
+      - "celery-tasks"
+    api_endpoints: []
+    state_keys: []
+    tags:
+      - "backend"
+      - "service"
+      - "ecl"
+      - "core"
+
+  - id: "scenario-service"
+    type: "backend-service"
+    name: "Scenario Service"
+    path: "backend/app/services/scenarios/"
+    files:
+      - "backend/app/services/scenarios/manager.py"
+      - "backend/app/services/scenarios/coherence.py"
+      - "backend/app/services/scenarios/correlation.py"
+      - "backend/app/services/scenarios/generator.py"
+      - "backend/app/services/scenarios/stress_mapper.py"
+    description: "EXAMPLE -- Scenario management with coherence checking, correlation analysis, AI-assisted generation, and stress variable mapping."
+    depends_on:
+      - "scenario-model"
+      - "macro-series-model"
+      - "stress-definition-model"
+    depended_by:
+      - "scenarios-backend-module"
+    api_endpoints: []
+    state_keys: []
+    tags:
+      - "backend"
+      - "service"
+      - "scenarios"
+
+  - id: "ingestion-service"
+    type: "backend-service"
+    name: "Data Ingestion Service"
+    path: "backend/app/services/ingestion/"
+    files:
+      - "backend/app/services/ingestion/portfolio.py"
+      - "backend/app/services/ingestion/collateral.py"
+      - "backend/app/services/ingestion/macro.py"
+      - "backend/app/services/ingestion/rating.py"
+    description: "EXAMPLE -- Data ingestion pipelines for portfolio, collateral, macroeconomic, and rating data."
+    depends_on:
+      - "facility-model"
+      - "collateral-model"
+      - "macro-series-model"
+    depended_by:
+      - "data-integration-backend-module"
+    api_endpoints: []
+    state_keys: []
+    tags:
+      - "backend"
+      - "service"
+      - "data"
+
+  - id: "governance-service"
+    type: "backend-service"
+    name: "Governance Service"
+    path: "backend/app/services/governance/"
+    files:
+      - "backend/app/services/governance/cycle_manager.py"
+    description: "EXAMPLE -- Cycle state machine management, stage transitions, and sign-off enforcement."
+    depends_on:
+      - "cycle-model"
+      - "governance-cycle-state-model"
+    depended_by:
+      - "governance-backend-module"
+    api_endpoints: []
+    state_keys: []
+    tags:
+      - "backend"
+      - "service"
+      - "governance"
+
+  # -- Backend Middleware --
+  - id: "auth-middleware"
+    type: "middleware"
+    name: "Authentication & Security Middleware"
+    path: "backend/app/core/"
+    files:
+      - "backend/app/core/auth.py"
+      - "backend/app/core/security.py"
+      - "backend/app/core/security_logging.py"
+      - "backend/app/core/exceptions.py"
+      - "backend/app/core/audit.py"
+      - "backend/app/core/export_guard.py"
+    description: "EXAMPLE -- JWT authentication, role-based access, security headers, rate limiting, request ID tracing, structured logging, and audit trail middleware."
+    depends_on:
+      - "user-model"
+    depended_by:
+      - "scenarios-backend-module"
+      - "ecl-engine-backend-module"
+      - "data-integration-backend-module"
+      - "governance-backend-module"
+    api_endpoints: []
+    state_keys: []
+    tags:
+      - "backend"
+      - "middleware"
+      - "security"
+
+  # -- Database Models --
+  - id: "scenario-model"
+    type: "database-model"
+    name: "Scenario Model"
+    path: "backend/app/data/models/scenario.py"
+    files:
+      - "backend/app/data/models/scenario.py"
+      - "backend/app/data/models/scenario_library.py"
+      - "backend/app/data/models/scenario_template.py"
+      - "backend/app/data/models/stress_definition.py"
+      - "backend/app/data/models/causal_evidence.py"
+    description: "EXAMPLE -- SQLAlchemy models for stress scenarios, reusable templates, stress variable definitions, and causal evidence."
+    depends_on: []
+    depended_by:
+      - "scenarios-backend-module"
+      - "scenario-service"
+      - "ecl-engine-service"
+    api_endpoints: []
+    state_keys: []
+    tags:
+      - "database"
+      - "model"
+      - "scenarios"
+
+  - id: "ecl-result-model"
+    type: "database-model"
+    name: "ECL Result Model"
+    path: "backend/app/data/models/ecl_result.py"
+    files:
+      - "backend/app/data/models/ecl_result.py"
+      - "backend/app/data/models/capital_result.py"
+      - "backend/app/data/models/capital_entity_panel.py"
+    description: "EXAMPLE -- SQLAlchemy models for ECL calculation results, capital requirement outputs, and entity-level capital panels."
+    depends_on: []
+    depended_by:
+      - "ecl-engine-backend-module"
+      - "ecl-engine-service"
+    api_endpoints: []
+    state_keys: []
+    tags:
+      - "database"
+      - "model"
+      - "ecl"
+
+  - id: "facility-model"
+    type: "database-model"
+    name: "Facility Model"
+    path: "backend/app/data/models/facility.py"
+    files:
+      - "backend/app/data/models/facility.py"
+      - "backend/app/data/models/collateral.py"
+      - "backend/app/data/models/segment.py"
+    description: "EXAMPLE -- SQLAlchemy models for loan facilities, associated collateral, and portfolio segments/cohorts."
+    depends_on: []
+    depended_by:
+      - "data-integration-backend-module"
+      - "ingestion-service"
+      - "ecl-engine-service"
+    api_endpoints: []
+    state_keys: []
+    tags:
+      - "database"
+      - "model"
+      - "data"
+
+  - id: "cycle-model"
+    type: "database-model"
+    name: "Cycle Model"
+    path: "backend/app/data/models/cycle.py"
+    files:
+      - "backend/app/data/models/cycle.py"
+      - "backend/app/data/models/flow_definition.py"
+    description: "EXAMPLE -- SQLAlchemy models for ECL reporting cycles (STANDARD | FORWARD mode) and workflow step definitions."
+    depends_on: []
+    depended_by:
+      - "governance-backend-module"
+      - "governance-service"
+    api_endpoints: []
+    state_keys: []
+    tags:
+      - "database"
+      - "model"
+      - "governance"
+
+  - id: "macro-series-model"
+    type: "database-model"
+    name: "Macro Series Model"
+    path: "backend/app/data/models/macro_series.py"
+    files:
+      - "backend/app/data/models/macro_series.py"
+      - "backend/app/data/models/mev_library.py"
+    description: "EXAMPLE -- SQLAlchemy models for macroeconomic variable time series and MEV library with versioning."
+    depends_on: []
+    depended_by:
+      - "scenario-service"
+      - "ingestion-service"
+    api_endpoints: []
+    state_keys: []
+    tags:
+      - "database"
+      - "model"
+      - "macro"
+
+  - id: "user-model"
+    type: "database-model"
+    name: "User & Tenant Models"
+    path: "backend/app/data/models/"
+    files:
+      - "backend/app/data/models/user.py"
+      - "backend/app/data/models/tenant.py"
+    description: "EXAMPLE -- SQLAlchemy models for user accounts with role-based access and multi-tenant organization."
+    depends_on: []
+    depended_by:
+      - "auth-middleware"
+    api_endpoints: []
+    state_keys: []
+    tags:
+      - "database"
+      - "model"
+      - "auth"
+
+  # -- Additional Models (referenced but not primary) --
+  - id: "source-profile-model"
+    type: "database-model"
+    name: "Source Profile Model"
+    path: "backend/app/data/models/source_profile.py"
+    files:
+      - "backend/app/data/models/source_profile.py"
+    description: "EXAMPLE -- SQLAlchemy model for data source schema definitions used in data integration."
+    depends_on: []
+    depended_by:
+      - "data-integration-backend-module"
+    api_endpoints: []
+    state_keys: []
+    tags:
+      - "database"
+      - "model"
+      - "data"
+
+  - id: "dataset-version-model"
+    type: "database-model"
+    name: "Dataset Version Model"
+    path: "backend/app/data/models/dataset_version.py"
+    files:
+      - "backend/app/data/models/dataset_version.py"
+      - "backend/app/data/models/data_vintage.py"
+      - "backend/app/data/models/snapshot.py"
+    description: "EXAMPLE -- SQLAlchemy models for input dataset versioning, data vintages, and point-in-time snapshots."
+    depends_on: []
+    depended_by:
+      - "data-integration-backend-module"
+    api_endpoints: []
+    state_keys: []
+    tags:
+      - "database"
+      - "model"
+      - "data"
+
+  - id: "governance-cycle-state-model"
+    type: "database-model"
+    name: "Governance Cycle State Model"
+    path: "backend/app/data/models/persistence.py"
+    files:
+      - "backend/app/data/models/persistence.py"
+    description: "EXAMPLE -- SQLAlchemy models for governance cycle state machine, analysis results, plans, comparisons, EJ overlays, model registry."
+    depends_on: []
+    depended_by:
+      - "governance-service"
+    api_endpoints: []
+    state_keys: []
+    tags:
+      - "database"
+      - "model"
+      - "governance"
+
+  - id: "collateral-model"
+    type: "database-model"
+    name: "Collateral Model"
+    path: "backend/app/data/models/collateral.py"
+    files:
+      - "backend/app/data/models/collateral.py"
+    description: "EXAMPLE -- SQLAlchemy model for collateral holdings and valuation linked to facilities."
+    depends_on: []
+    depended_by:
+      - "ingestion-service"
+    api_endpoints: []
+    state_keys: []
+    tags:
+      - "database"
+      - "model"
+      - "data"
+
+  - id: "stress-definition-model"
+    type: "database-model"
+    name: "Stress Definition Model"
+    path: "backend/app/data/models/stress_definition.py"
+    files:
+      - "backend/app/data/models/stress_definition.py"
+    description: "EXAMPLE -- SQLAlchemy model for stress scenario variable definitions and shock parameters."
+    depends_on: []
+    depended_by:
+      - "scenario-service"
+    api_endpoints: []
+    state_keys: []
+    tags:
+      - "database"
+      - "model"
+      - "scenarios"
+
+  - id: "segment-model"
+    type: "database-model"
+    name: "Segment Model"
+    path: "backend/app/data/models/segment.py"
+    files:
+      - "backend/app/data/models/segment.py"
+      - "backend/app/data/models/cohort_tag.py"
+      - "backend/app/data/models/model_selection_config.py"
+      - "backend/app/data/models/sicr_policy.py"
+    description: "EXAMPLE -- SQLAlchemy models for portfolio segments, cohort tags, model selection configuration per cohort, and SICR policies."
+    depends_on: []
+    depended_by:
+      - "ecl-engine-service"
+    api_endpoints: []
+    state_keys: []
+    tags:
+      - "database"
+      - "model"
+      - "segmentation"
+
+  # -- Infrastructure --
+  - id: "celery-tasks"
+    type: "backend-service"
+    name: "Celery Background Tasks"
+    path: "backend/app/tasks/"
+    files:
+      - "backend/app/tasks/ecl_tasks.py"
+      - "backend/app/workers/celery_app.py"
+    description: "EXAMPLE -- Celery task definitions for background ECL computation, scheduled BAU runs, and long-running batch jobs."
+    depends_on:
+      - "ecl-engine-service"
+    depended_by: []
+    api_endpoints: []
+    state_keys: []
+    tags:
+      - "backend"
+      - "infrastructure"
+      - "celery"
+
+  # -- Dashboard Layout --
+  - id: "dashboard-layout"
+    type: "frontend-component"
+    name: "Dashboard Layout"
+    path: "frontend/src/app/(dashboard)/"
+    files:
+      - "frontend/src/app/(dashboard)/layout.tsx"
+      - "frontend/src/app/layout.tsx"
+    description: "EXAMPLE -- Root and dashboard layout components providing sidebar, topbar, auth guard, and context providers."
+    depends_on:
+      - "sidebar-component"
+      - "auth-context"
+      - "zustand-store"
+    depended_by: []
+    api_endpoints: []
+    state_keys:
+      - "user"
+      - "sidebarCollapsed"
+    tags:
+      - "frontend"
+      - "layout"
+
+  # -- Buddy Service --
+  - id: "buddy-service"
+    type: "backend-service"
+    name: "Buddy AI Assistant"
+    path: "buddy/"
+    files:
+      - "buddy/start_buddy.py"
+      - "buddy/download_model.py"
+      - "buddy/config.yaml"
+      - "buddy/requirements.txt"
+    description: "EXAMPLE -- Separate AI assistant service for on-device help and guidance. Standalone Python app outside the main ecl_platform."
+    depends_on: []
+    depended_by: []
+    api_endpoints: []
+    state_keys: []
+    tags:
+      - "external"
+      - "ai"
+      - "buddy"
+
+# -- Dependency Relationships --
+# Each entry describes one directional relationship between modules.
+#
+# FIELD REFERENCE:
+#   from:          Source module ID
+#   to:            Target module ID
+#   relationship:  Plain language: "fetches from", "writes to", "shares state with",
+#                  "imports from", "validates for", "authenticates via"
+#   direction:     forward (from -> to), backward (to -> from), bidirectional
+#   criticality:   high (shared data, must update together),
+#                  medium (shared utility, should update together),
+#                  low (shared type/style, nice to update together)
+#   notes:         Why this relationship exists and what breaks if it's ignored
+#
+# EXAMPLE ENTRIES:
+dependencies:
+  - from: "scenarios-page"
+    to: "scenario-api-service"
+    relationship: "fetches data via"
+    direction: "forward"
+    criticality: "high"
+    notes: "EXAMPLE -- Page renders scenario data. If API response shape changes, page breaks."
+
+  - from: "scenario-api-service"
+    to: "scenarios-backend-module"
+    relationship: "calls endpoints on"
+    direction: "forward"
+    criticality: "high"
+    notes: "EXAMPLE -- Frontend service calls backend router. Endpoint path or response changes break the client."
+
+  - from: "scenarios-backend-module"
+    to: "scenario-model"
+    relationship: "queries and writes"
+    direction: "forward"
+    criticality: "high"
+    notes: "EXAMPLE -- Router handler reads/writes scenario models. Schema changes require router and Pydantic schema updates."
+
+  - from: "scenarios-backend-module"
+    to: "scenario-service"
+    relationship: "delegates business logic to"
+    direction: "forward"
+    criticality: "high"
+    notes: "EXAMPLE -- Router delegates coherence, generation, and stress mapping to the service layer."
+
+  - from: "ecl-page"
+    to: "ecl-api-service"
+    relationship: "fetches data via"
+    direction: "forward"
+    criticality: "high"
+    notes: "EXAMPLE -- Page displays ECL results and triggers calculations via service."
+
+  - from: "ecl-api-service"
+    to: "ecl-engine-backend-module"
+    relationship: "calls endpoints on"
+    direction: "forward"
+    criticality: "high"
+    notes: "EXAMPLE -- Frontend ECL service calls backend ECL engine endpoints."
+
+  - from: "ecl-engine-backend-module"
+    to: "ecl-engine-service"
+    relationship: "delegates computation to"
+    direction: "forward"
+    criticality: "high"
+    notes: "EXAMPLE -- Router triggers ECL computation via service. PD/LGD/EAD model changes affect results."
+
+  - from: "ecl-engine-service"
+    to: "ecl-result-model"
+    relationship: "writes results to"
+    direction: "forward"
+    criticality: "high"
+    notes: "EXAMPLE -- Engine writes computed ECL results. Schema changes require migration."
+
+  - from: "ecl-engine-service"
+    to: "facility-model"
+    relationship: "reads portfolio data from"
+    direction: "forward"
+    criticality: "high"
+    notes: "EXAMPLE -- Engine reads facility-level data for computation. Schema changes affect calculations."
+
+  - from: "ecl-engine-service"
+    to: "scenario-model"
+    relationship: "reads stress parameters from"
+    direction: "forward"
+    criticality: "high"
+    notes: "EXAMPLE -- Engine applies scenario stress definitions during calculation."
+
+  - from: "data-management-page"
+    to: "data-integration-api-service"
+    relationship: "fetches and uploads data via"
+    direction: "forward"
+    criticality: "high"
+    notes: "EXAMPLE -- Page manages data lifecycle. API changes affect all 7 sub-panes."
+
+  - from: "data-integration-api-service"
+    to: "data-integration-backend-module"
+    relationship: "calls endpoints on"
+    direction: "forward"
+    criticality: "high"
+    notes: "EXAMPLE -- Frontend service calls backend data integration endpoints."
+
+  - from: "data-integration-backend-module"
+    to: "ingestion-service"
+    relationship: "delegates processing to"
+    direction: "forward"
+    criticality: "high"
+    notes: "EXAMPLE -- Router delegates data parsing and validation to ingestion service."
+
+  - from: "governance-page"
+    to: "governance-api-service"
+    relationship: "fetches and triggers actions via"
+    direction: "forward"
+    criticality: "high"
+    notes: "EXAMPLE -- Page displays cycle status and triggers sign-off workflow."
+
+  - from: "governance-api-service"
+    to: "governance-backend-module"
+    relationship: "calls endpoints on"
+    direction: "forward"
+    criticality: "high"
+    notes: "EXAMPLE -- Frontend service calls backend governance endpoints."
+
+  - from: "governance-backend-module"
+    to: "governance-service"
+    relationship: "delegates workflow to"
+    direction: "forward"
+    criticality: "high"
+    notes: "EXAMPLE -- Router delegates cycle state transitions and sign-off logic to service."
+
+  - from: "governance-service"
+    to: "cycle-model"
+    relationship: "manages state of"
+    direction: "forward"
+    criticality: "high"
+    notes: "EXAMPLE -- Service manages cycle lifecycle. State machine changes affect all governance workflows."
+
+  - from: "scenarios-page"
+    to: "zustand-store"
+    relationship: "reads state from"
+    direction: "forward"
+    criticality: "high"
+    notes: "EXAMPLE -- Page reads activeCycleId to scope scenario queries. State shape changes break filtering."
+
+  - from: "ecl-page"
+    to: "zustand-store"
+    relationship: "reads state from"
+    direction: "forward"
+    criticality: "high"
+    notes: "EXAMPLE -- Page reads activeCycleId to fetch ECL results for the active cycle."
+
+  - from: "sidebar-component"
+    to: "zustand-store"
+    relationship: "reads and writes state"
+    direction: "bidirectional"
+    criticality: "high"
+    notes: "EXAMPLE -- Sidebar reads/writes sidebarCollapsed, activeTab. UI state changes affect layout."
+
+  - from: "auth-context"
+    to: "api-client"
+    relationship: "uses for auth requests"
+    direction: "forward"
+    criticality: "high"
+    notes: "EXAMPLE -- Auth context calls login/me endpoints via API client. Client config changes affect auth flow."
+
+  - from: "auth-middleware"
+    to: "user-model"
+    relationship: "validates credentials against"
+    direction: "forward"
+    criticality: "high"
+    notes: "EXAMPLE -- Middleware verifies JWT tokens and loads user from database. User model changes affect auth."
+
+  - from: "celery-tasks"
+    to: "ecl-engine-service"
+    relationship: "invokes computation from"
+    direction: "forward"
+    criticality: "high"
+    notes: "EXAMPLE -- Background tasks trigger ECL computation. Service interface changes break task execution."
+
+  - from: "scenario-service"
+    to: "macro-series-model"
+    relationship: "reads macro data from"
+    direction: "forward"
+    criticality: "medium"
+    notes: "EXAMPLE -- Scenario service reads MEV time series for coherence checking and stress mapping."
+
+  - from: "ingestion-service"
+    to: "facility-model"
+    relationship: "writes portfolio data to"
+    direction: "forward"
+    criticality: "high"
+    notes: "EXAMPLE -- Ingestion service writes facility records. Schema changes require migration and parser updates."
+
+  - from: "chart-components"
+    to: "ecl-page"
+    relationship: "renders charts for"
+    direction: "backward"
+    criticality: "low"
+    notes: "EXAMPLE -- Chart components are reused across pages. Internal API is stable."
+
+# -- Shared State Map --
+# Lists every piece of state that is read or written by more than one module.
+# This is the most common source of cross-cutting bugs.
+#
+# FIELD REFERENCE:
+#   key:          State identifier (Redux slice name, Context key, store key)
+#   description:  What this state represents in business terms
+#   producers:    Module IDs that WRITE/SET this state
+#   consumers:    Module IDs that READ/USE this state
+#   scope:        global (app-wide), page (page-level), component (component-level)
+#
+# EXAMPLE ENTRIES:
+shared_state:
+  - key: "activeCycleId"
+    description: "EXAMPLE -- The currently selected ECL reporting cycle. Most pages use this to scope their data queries."
+    producers:
+      - "zustand-store"
+      - "governance-page"
+    consumers:
+      - "scenarios-page"
+      - "ecl-page"
+      - "data-management-page"
+      - "governance-page"
+      - "sidebar-component"
+    scope: "global"
+
+  - key: "stage"
+    description: "EXAMPLE -- Current stage of the active cycle (DATA_PREPARATION, SCENARIO_SETUP, ECL_COMPUTATION, REVIEW, APPROVAL, REPORTING). Controls which actions are available."
+    producers:
+      - "zustand-store"
+      - "governance-page"
+    consumers:
+      - "governance-page"
+      - "ecl-page"
+      - "scenarios-page"
+    scope: "global"
+
+  - key: "user"
+    description: "EXAMPLE -- Authenticated user object with role and permissions. Controls route access and action availability."
+    producers:
+      - "auth-context"
+      - "zustand-store"
+    consumers:
+      - "sidebar-component"
+      - "dashboard-layout"
+      - "auth-middleware"
+    scope: "global"
+
+  - key: "token"
+    description: "EXAMPLE -- JWT authentication token. Injected into all API requests by the Axios interceptor."
+    producers:
+      - "auth-context"
+      - "zustand-store"
+    consumers:
+      - "api-client"
+    scope: "global"
+
+  - key: "sidebarCollapsed"
+    description: "EXAMPLE -- Whether the navigation sidebar is collapsed or expanded."
+    producers:
+      - "sidebar-component"
+      - "zustand-store"
+    consumers:
+      - "sidebar-component"
+      - "dashboard-layout"
+    scope: "global"
+
+  - key: "activeTab"
+    description: "EXAMPLE -- Currently active navigation tab. Used by sidebar to highlight the current page."
+    producers:
+      - "sidebar-component"
+      - "zustand-store"
+    consumers:
+      - "sidebar-component"
+    scope: "global"
+
+  - key: "notifications"
+    description: "EXAMPLE -- Array of active toast notifications displayed to the user."
+    producers:
+      - "zustand-store"
+    consumers:
+      - "dashboard-layout"
+    scope: "global"

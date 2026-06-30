@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(bash -n scripts/prompt-expander-hook.sh)",
+      "Bash(grep \"prompt-expander-hook\" .claude/settings.local.json)",
+      "Bash(backend/.venv/Scripts/python.exe scripts/sync_prompt_expander.py)",
+      "Bash(backend/.venv/Scripts/python.exe scripts/expand_prompt.py)",
+      "Bash(backend/.venv/Scripts/python.exe scripts/setup_prompt_expander.py)"
+    ]
+  }
+}

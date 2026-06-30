@@ -1,0 +1,24 @@
+# Prompt Expander Configuration Owner
+
+Maintained by: Narasimha
+GitHub: @narasimha-smv
+Email: narasimha.s.mv@protonmail.com
+Last reviewed: 2026-06-27
+
+## What This Controls
+The .prompt-expander/ directory and CLAUDE.md contain the project's
+architecture map, dependency graph, and prompt interpretation rules.
+These are read by Claude Code and the Prompt Expander Skill App.
+
+## How to Propose Changes
+1. Create a branch from main
+2. Make your changes to files in .prompt-expander/ or CLAUDE.md
+3. Open a pull request and tag the maintainer
+4. Describe what changed and why
+5. Maintainer reviews and merges
+
+## When to Propose Changes
+- You discovered a dependency the config doesn't capture
+- A module was added or removed from the codebase
+- A business rule changed
+- The scope expansion gave incorrect results because of missing context

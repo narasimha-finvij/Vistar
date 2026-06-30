@@ -1,0 +1,9 @@
+# Prompt Expander Configuration
+# Only the designated maintainer can approve changes to these files.
+# Team members propose changes via pull request.
+
+# Config files
+/.prompt-expander/ @narasimha-smv
+
+# CLAUDE.md (contains architecture reference and prompt rules)
+/CLAUDE.md @narasimha-smv
